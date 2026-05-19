@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Firebase service account (contains private key — never commit)
+serviceAccountKey.json
+server/serviceAccountKey.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

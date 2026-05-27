@@ -1,8 +1,13 @@
-import { useState, useEffect, type FormEvent } from 'react'
+import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { categories } from '../data/categories'
-import { getTutorProfile, updateTutorProfile } from '../lib/api'
+import {
+  getTutorProfile,
+  updateTutorProfile,
+  uploadDocument,
+  addCredential,
+} from '../lib/api'
 
 const SUBJECTS_BY_CATEGORY: Record<string, string[]> = {
   'Mathematics':  ['Algebra', 'Calculus', 'Statistics', 'Geometry', 'Trigonometry', 'Linear Algebra'],
@@ -15,11 +20,26 @@ const SUBJECTS_BY_CATEGORY: Record<string, string[]> = {
   'History':      ['World History', 'US History', 'European History', 'Geography', 'Political Science'],
 }
 
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const SLOT_OPTIONS = [
+  { label: 'Morning 9am',    value: '09:00' },
+  { label: 'Afternoon 2pm', value: '14:00' },
+  { label: 'Evening 6pm',   value: '18:00' },
+]
+
+const VERIFICATION_STATUS_LABELS: Record<string, string> = {
+  unsubmitted: 'Not submitted',
+  pending:     'Under review',
+  verified:    'Verified',
+  rejected:    'Rejected — please re-upload',
+}
+
 export default function BecomeTutorPage() {
   const { user, dbUser } = useAuth()
   const navigate = useNavigate()
   const isEdit = dbUser?.role === 'tutor'
 
+  // ── Core profile fields ──────────────────────────────────────
   const [headline, setHeadline] = useState('')
   const [bio, setBio] = useState('')
   const [category, setCategory] = useState('')
@@ -31,7 +51,20 @@ export default function BecomeTutorPage() {
   const [prefilling, setPrefilling] = useState(isEdit)
   const [success, setSuccess] = useState(false)
 
-  // Pre-fill form when editing existing tutor profile
+  // ── Availability ─────────────────────────────────────────────
+  const [availability, setAvailability] = useState<{ day: string; slots: string[] }[]>([])
+
+  // ── Credentials section ──────────────────────────────────────
+  const [verificationStatus, setVerificationStatus] = useState<string>('')
+  const [credentials, setCredentials] = useState<{ url: string; label: string; type: string; uploadedAt: string }[]>([])
+  const [credLabel, setCredLabel] = useState('')
+  const [credType, setCredType] = useState('degree')
+  const [credFile, setCredFile] = useState<File | null>(null)
+  const [credUploading, setCredUploading] = useState(false)
+  const [credError, setCredError] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // ── Pre-fill ─────────────────────────────────────────────────
   useEffect(() => {
     if (!isEdit || !user) return
     setPrefilling(true)
@@ -43,6 +76,9 @@ export default function BecomeTutorPage() {
         setSubjects(p.subjects)
         setHourlyRate(String(p.hourlyRate))
         setCurrency(p.currency)
+        setAvailability(p.availability ?? [])
+        setVerificationStatus(p.verificationStatus ?? '')
+        setCredentials(p.credentials ?? [])
       })
       .catch(() => {})
       .finally(() => setPrefilling(false))
@@ -56,6 +92,31 @@ export default function BecomeTutorPage() {
     )
   }
 
+  // ── Availability helpers ─────────────────────────────────────
+  function isDayChecked(day: string) {
+    return availability.some(a => a.day === day)
+  }
+
+  function toggleDay(day: string) {
+    setAvailability(prev => {
+      if (prev.some(a => a.day === day)) {
+        return prev.filter(a => a.day !== day)
+      }
+      return [...prev, { day, slots: ['09:00', '14:00', '18:00'] }]
+    })
+  }
+
+  function toggleSlot(day: string, slot: string) {
+    setAvailability(prev =>
+      prev.map(a => {
+        if (a.day !== day) return a
+        const has = a.slots.includes(slot)
+        return { ...a, slots: has ? a.slots.filter(s => s !== slot) : [...a.slots, slot] }
+      })
+    )
+  }
+
+  // ── Submit ───────────────────────────────────────────────────
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
@@ -76,6 +137,7 @@ export default function BecomeTutorPage() {
           subjects,
           hourlyRate: Number(hourlyRate),
           currency,
+          availability,
         })
       } else {
         const API = import.meta.env.VITE_API_URL || '/api'
@@ -90,6 +152,7 @@ export default function BecomeTutorPage() {
             subjects,
             hourlyRate: Number(hourlyRate),
             currency,
+            availability,
           }),
         })
 
@@ -107,6 +170,28 @@ export default function BecomeTutorPage() {
     }
   }
 
+  // ── Credential upload ────────────────────────────────────────
+  async function handleCredUpload() {
+    setCredError('')
+    if (!credFile) return setCredError('Select a file first.')
+    if (!credLabel.trim()) return setCredError('Enter a label for this document.')
+    setCredUploading(true)
+    try {
+      const url = await uploadDocument(credFile)
+      const updated = await addCredential(user!.uid, url, credLabel.trim(), credType)
+      setCredentials(updated.credentials ?? [])
+      setVerificationStatus(updated.verificationStatus ?? verificationStatus)
+      setCredLabel('')
+      setCredFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    } catch (err: unknown) {
+      setCredError(err instanceof Error ? err.message : 'Upload failed.')
+    } finally {
+      setCredUploading(false)
+    }
+  }
+
+  // ── Screens ──────────────────────────────────────────────────
   if (success) {
     return (
       <div className="become-page">
@@ -152,6 +237,7 @@ export default function BecomeTutorPage() {
         </p>
 
         <form onSubmit={handleSubmit}>
+          {/* Headline */}
           <div className="become-field">
             <label>Headline <span className="req">*</span></label>
             <input
@@ -165,6 +251,7 @@ export default function BecomeTutorPage() {
             <span className="become-hint">{headline.length}/120</span>
           </div>
 
+          {/* Bio */}
           <div className="become-field">
             <label>Bio <span className="req">*</span></label>
             <textarea
@@ -178,6 +265,7 @@ export default function BecomeTutorPage() {
             <span className="become-hint">{bio.length}/1200</span>
           </div>
 
+          {/* Category */}
           <div className="become-field">
             <label>Category <span className="req">*</span></label>
             <select
@@ -192,6 +280,7 @@ export default function BecomeTutorPage() {
             </select>
           </div>
 
+          {/* Subjects */}
           {category && (
             <div className="become-field">
               <label>Subjects <span className="req">*</span></label>
@@ -210,6 +299,7 @@ export default function BecomeTutorPage() {
             </div>
           )}
 
+          {/* Hourly rate */}
           <div className="become-field">
             <label>Hourly rate <span className="req">*</span></label>
             <div className="become-rate-wrap">
@@ -236,6 +326,59 @@ export default function BecomeTutorPage() {
             </div>
           </div>
 
+          {/* ── Availability ── */}
+          <div className="become-field">
+            <label>Availability</label>
+            <p className="become-hint" style={{ marginBottom: 10 }}>
+              Check the days you are available and toggle which time slots work for you.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8, marginBottom: 16 }}>
+              {DAYS.map(day => (
+                <label
+                  key={day}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 4,
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: isDayChecked(day) ? 600 : 400,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isDayChecked(day)}
+                    onChange={() => toggleDay(day)}
+                    style={{ accentColor: 'var(--color-primary, #6c63ff)' }}
+                  />
+                  {day}
+                </label>
+              ))}
+            </div>
+
+            {availability.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {availability.map(({ day, slots }) => (
+                  <div key={day} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span style={{ minWidth: 36, fontSize: 13, fontWeight: 600 }}>{day}</span>
+                    {SLOT_OPTIONS.map(({ label, value }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`become-subject-pill${slots.includes(value) ? ' selected' : ''}`}
+                        onClick={() => toggleSlot(day, value)}
+                        style={{ fontSize: 12, padding: '4px 10px' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {error && <p className="become-error">{error}</p>}
 
           <button type="submit" className="btn-primary become-next-btn" disabled={loading}>
@@ -244,6 +387,119 @@ export default function BecomeTutorPage() {
               : (isEdit ? 'Save changes' : 'Submit application')}
           </button>
         </form>
+
+        {/* ── Verification Documents (edit mode only, outside <form>) ── */}
+        {isEdit && (
+          <div style={{ marginTop: 36, borderTop: '1px solid var(--color-border, #e5e7eb)', paddingTop: 28 }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 700 }}>Verification Documents</h3>
+            <p className="become-hint" style={{ marginBottom: 16 }}>
+              Upload your degree certificates, ID, or teaching credentials to get verified.
+            </p>
+
+            {verificationStatus && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 12px',
+                  borderRadius: 20,
+                  fontSize: 13,
+                  fontWeight: 500,
+                  marginBottom: 20,
+                  background:
+                    verificationStatus === 'verified'  ? '#d1fae5' :
+                    verificationStatus === 'pending'   ? '#fef9c3' :
+                    verificationStatus === 'rejected'  ? '#fee2e2' : '#f3f4f6',
+                  color:
+                    verificationStatus === 'verified'  ? '#065f46' :
+                    verificationStatus === 'pending'   ? '#854d0e' :
+                    verificationStatus === 'rejected'  ? '#991b1b' : '#6b7280',
+                }}
+              >
+                {verificationStatus === 'verified' && '✓ '}
+                {VERIFICATION_STATUS_LABELS[verificationStatus] ?? verificationStatus}
+              </div>
+            )}
+
+            {/* Existing credentials list */}
+            {credentials.length > 0 && (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {credentials.map((c, i) => (
+                  <li
+                    key={i}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '8px 12px',
+                      background: 'var(--color-surface, #f9fafb)',
+                      borderRadius: 8,
+                      fontSize: 14,
+                    }}
+                  >
+                    <span style={{ flex: 1, fontWeight: 500 }}>{c.label}</span>
+                    <span style={{ fontSize: 12, color: '#6b7280', textTransform: 'capitalize' }}>{c.type}</span>
+                    <a
+                      href={c.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: 'var(--color-primary, #6c63ff)', lineHeight: 1 }}
+                      title="View document"
+                    >
+                      &#128279;
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {/* Upload form */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  placeholder="Document label (e.g. BSc Computer Science)"
+                  value={credLabel}
+                  onChange={e => setCredLabel(e.target.value)}
+                  style={{ flex: 1, minWidth: 180 }}
+                  className="become-rate-input"
+                />
+                <select
+                  value={credType}
+                  onChange={e => setCredType(e.target.value)}
+                  className="become-currency-select"
+                >
+                  <option value="degree">Degree</option>
+                  <option value="id">ID</option>
+                  <option value="teaching">Teaching Cert</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={e => setCredFile(e.target.files?.[0] ?? null)}
+                  style={{ flex: 1, fontSize: 13 }}
+                />
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleCredUpload}
+                  disabled={credUploading}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  {credUploading ? 'Uploading…' : 'Upload Document'}
+                </button>
+              </div>
+
+              {credError && <p className="become-error" style={{ margin: 0 }}>{credError}</p>}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

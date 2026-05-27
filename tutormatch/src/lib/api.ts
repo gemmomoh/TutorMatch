@@ -230,6 +230,7 @@ export async function updateTutorProfile(uid: string, updates: {
   subjects?: string[];
   hourlyRate?: number;
   currency?: string;
+  availability?: { day: string; slots: string[] }[];
 }): Promise<TutorProfile> {
   const res = await fetch(`${API_BASE}/tutor/profile`, {
     method: 'PUT',
@@ -324,6 +325,29 @@ export async function cancelBooking(uid: string, bookingId: string): Promise<Boo
   return data.booking as Booking;
 }
 
+export interface DbLessonDetail extends DbLesson {
+  description: string;
+  format: 'online' | 'in-person' | 'both';
+  maxStudents: number;
+  status: string;
+  createdAt: string;
+  tutorId: DbLesson['tutorId'] & {
+    bio?: string;
+    firebaseUid?: string;
+    userId: { displayName: string | null; photoURL?: string | null };
+  };
+}
+
+export async function getLesson(id: string): Promise<DbLessonDetail> {
+  const res = await fetch(`${API_BASE}/lessons/${encodeURIComponent(id)}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Lesson not found');
+  }
+  const data = await res.json();
+  return data.lesson as DbLessonDetail;
+}
+
 export async function getLessons(params?: {
   category?: string;
   subject?: string;
@@ -341,4 +365,99 @@ export async function getLessons(params?: {
   const res = await fetch(`${API_BASE}/lessons?${query.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch lessons');
   return res.json();
+}
+
+// ── Stats ────────────────────────────────────────────────────
+export interface SiteStats {
+  tutorCount: number;
+  lessonCount: number;
+  totalSessions: number;
+  verifiedCount: number;
+}
+
+export async function getStats(): Promise<SiteStats> {
+  const res = await fetch(`${API_BASE}/stats`);
+  if (!res.ok) throw new Error('Failed to fetch stats');
+  return res.json();
+}
+
+export async function getFeaturedTutors(): Promise<TutorListItem[]> {
+  const res = await fetch(`${API_BASE}/tutor/featured`);
+  if (!res.ok) throw new Error('Failed to fetch featured tutors');
+  const data = await res.json();
+  return data.tutors as TutorListItem[];
+}
+
+// ── Reviews ──────────────────────────────────────────────────
+export interface Review {
+  _id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  studentId: { displayName: string | null; photoURL: string | null } | null;
+}
+
+export async function getReviews(tutorUid: string): Promise<Review[]> {
+  const res = await fetch(`${API_BASE}/reviews?tutorUid=${encodeURIComponent(tutorUid)}`);
+  if (!res.ok) throw new Error('Failed to fetch reviews');
+  const data = await res.json();
+  return data.reviews as Review[];
+}
+
+export async function createReview(uid: string, bookingId: string, rating: number, comment: string): Promise<Review> {
+  const res = await fetch(`${API_BASE}/reviews`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid, bookingId, rating, comment }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to submit review');
+  }
+  const data = await res.json();
+  return data.review as Review;
+}
+
+// ── Credentials ──────────────────────────────────────────────
+export async function uploadDocument(file: File): Promise<string> {
+  const form = new FormData();
+  form.append('document', file);
+  const res = await fetch(`${API_BASE}/upload/document`, { method: 'POST', body: form });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Upload failed');
+  }
+  const data = await res.json();
+  return data.url as string;
+}
+
+export async function addCredential(uid: string, url: string, label: string, type: string): Promise<TutorProfile> {
+  const res = await fetch(`${API_BASE}/tutor/credentials`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid, url, label, type }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to add credential');
+  }
+  const data = await res.json();
+  return data.profile as TutorProfile;
+}
+
+// ── Admin ────────────────────────────────────────────────────
+export async function getAdminVerifications(): Promise<TutorListItem[]> {
+  const res = await fetch(`${API_BASE}/tutor/admin/verifications`);
+  if (!res.ok) throw new Error('Failed to fetch verifications');
+  const data = await res.json();
+  return data.profiles as TutorListItem[];
+}
+
+export async function adminVerify(profileId: string, approved: boolean): Promise<void> {
+  const res = await fetch(`${API_BASE}/tutor/admin/verify/${profileId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approved }),
+  });
+  if (!res.ok) throw new Error('Failed to update verification');
 }

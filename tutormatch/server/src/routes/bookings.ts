@@ -28,11 +28,12 @@ router.post('/', async (req: Request, res: Response) => {
   if (existing) { res.status(409).json({ error: 'You have already booked this lesson' }); return; }
 
   // Check wallet balance
-  if (student.walletBalance < lesson.price) {
+  const studentBalance = student.walletBalance ?? 0;
+  if (studentBalance < lesson.price) {
     res.status(402).json({
-      error: `Insufficient balance. You need ₦${lesson.price.toLocaleString()} but have ₦${student.walletBalance.toLocaleString()}.`,
+      error: `Insufficient balance. You need ₦${lesson.price.toLocaleString()} but have ₦${studentBalance.toLocaleString()}.`,
       required: lesson.price,
-      balance: student.walletBalance,
+      balance: studentBalance,
     });
     return;
   }
@@ -41,8 +42,8 @@ router.post('/', async (req: Request, res: Response) => {
   const tutor = await User.findOne({ firebaseUid: lesson.tutorFirebaseUid });
   if (!tutor) { res.status(404).json({ error: 'Tutor account not found' }); return; }
 
-  student.walletBalance -= lesson.price;
-  tutor.walletBalance += lesson.price;
+  student.walletBalance = studentBalance - lesson.price;
+  tutor.walletBalance = (tutor.walletBalance ?? 0) + lesson.price;
   await Promise.all([student.save(), tutor.save()]);
 
   const booking = await Booking.create({
@@ -108,9 +109,10 @@ router.patch('/:id/cancel', async (req: Request, res: Response) => {
   await Lesson.findByIdAndUpdate(lesson._id, { $inc: { totalBookings: -1 } });
 
   // Refund student, deduct from tutor
-  student.walletBalance += booking.totalPrice;
+  student.walletBalance = (student.walletBalance ?? 0) + booking.totalPrice;
   if (tutor) {
-    tutor.walletBalance -= Math.min(tutor.walletBalance, booking.totalPrice);
+    const tutorBalance = tutor.walletBalance ?? 0;
+    tutor.walletBalance = tutorBalance - Math.min(tutorBalance, booking.totalPrice);
     await Promise.all([student.save(), tutor.save()]);
   } else {
     await student.save();

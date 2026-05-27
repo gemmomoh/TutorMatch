@@ -38,6 +38,17 @@ router.get('/', async (req: Request, res: Response) => {
   res.json({ lessons, total, page: pageNum, pages: Math.ceil(total / limitNum) });
 });
 
+// GET /api/lessons/:id
+router.get('/:id', async (req: Request, res: Response) => {
+  const lesson = await Lesson.findById(req.params.id).populate({
+    path: 'tutorId',
+    select: 'headline bio rating totalReviews totalSessions profilePhoto userId firebaseUid',
+    populate: { path: 'userId', select: 'displayName photoURL' },
+  });
+  if (!lesson) { res.status(404).json({ error: 'Lesson not found' }); return; }
+  res.json({ lesson });
+});
+
 // POST /api/lessons
 router.post('/', async (req: Request, res: Response) => {
   const { uid, title, description, category, subject, tags,

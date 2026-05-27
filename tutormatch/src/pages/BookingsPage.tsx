@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { getBookings, cancelBooking, type Booking } from '../lib/api'
+import { getBookings, cancelBooking, createReview, type Booking } from '../lib/api'
+
 const BRAND = '#A93BFF'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -35,6 +36,10 @@ export default function BookingsPage() {
     }
   }
 
+  function handleReviewed(bookingId: string) {
+    setBookings(prev => prev.map(b => b._id === bookingId ? { ...b, status: 'completed' as const } : b))
+  }
+
   return (
     <div className="bookings-page">
       <div className="bookings-header">
@@ -65,9 +70,7 @@ export default function BookingsPage() {
           </div>
         )}
 
-        {!loading && error && (
-          <p className="bookings-empty">Failed to load bookings: {error}</p>
-        )}
+        {!loading && error && <p className="bookings-empty">Failed to load bookings: {error}</p>}
 
         {!loading && !error && bookings.length === 0 && (
           <div className="bookings-empty-state">
@@ -83,7 +86,9 @@ export default function BookingsPage() {
               <BookingCard
                 key={booking._id}
                 booking={booking}
+                uid={user?.uid ?? ''}
                 onCancel={() => handleCancel(booking._id)}
+                onReviewed={() => handleReviewed(booking._id)}
               />
             ))}
           </div>
@@ -93,33 +98,34 @@ export default function BookingsPage() {
   )
 }
 
-function BookingCard({ booking, onCancel }: { booking: Booking; onCancel: () => void }) {
+function BookingCard({ booking, uid, onCancel, onReviewed }: {
+  booking: Booking
+  uid: string
+  onCancel: () => void
+  onReviewed: () => void
+}) {
   const lesson = booking.lessonId
   const tutor = booking.tutorProfileId
   const color = BRAND
   const tutorName = tutor?.userId?.displayName ?? 'Tutor'
   const tutorPhoto = tutor?.profilePhoto ?? null
   const [cancelling, setCancelling] = useState(false)
+  const [showReview, setShowReview] = useState(false)
 
   async function handleCancel() {
     setCancelling(true)
-    try {
-      await onCancel()
-    } finally {
-      setCancelling(false)
-    }
+    try { await onCancel() } finally { setCancelling(false) }
   }
 
   const canCancel = booking.status === 'pending' || booking.status === 'confirmed'
+  const canReview = booking.status === 'confirmed'
 
   return (
     <div className={`booking-card booking-card--${booking.status}`}>
       <div className="booking-card-accent" style={{ background: color }} />
       <div className="booking-card-body">
         <div className="booking-card-top">
-          <span className="booking-lesson-category" style={{ color }}>
-            {lesson?.category ?? '—'}
-          </span>
+          <span className="booking-lesson-category" style={{ color }}>{lesson?.category ?? '—'}</span>
           <span className={`booking-status-badge booking-status-badge--${booking.status}`}>
             {STATUS_LABEL[booking.status]}
           </span>
@@ -137,9 +143,7 @@ function BookingCard({ booking, onCancel }: { booking: Booking; onCancel: () => 
           )}
           <div>
             <div className="booking-tutor-name">{tutorName}</div>
-            {tutor?.rating ? (
-              <div className="booking-tutor-rating">★ {tutor.rating.toFixed(1)}</div>
-            ) : null}
+            {tutor?.rating ? <div className="booking-tutor-rating">★ {tutor.rating.toFixed(1)}</div> : null}
           </div>
         </div>
 
@@ -153,16 +157,88 @@ function BookingCard({ booking, onCancel }: { booking: Booking; onCancel: () => 
           </span>
         </div>
 
-        {canCancel && (
-          <button
-            className="booking-cancel-btn"
-            onClick={handleCancel}
-            disabled={cancelling}
-          >
-            {cancelling ? 'Cancelling…' : 'Cancel booking'}
-          </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {canCancel && (
+            <button className="booking-cancel-btn" onClick={handleCancel} disabled={cancelling}>
+              {cancelling ? 'Cancelling…' : 'Cancel booking'}
+            </button>
+          )}
+          {canReview && !showReview && (
+            <button className="booking-review-btn" onClick={() => setShowReview(true)}>
+              Leave a review
+            </button>
+          )}
+        </div>
+
+        {showReview && (
+          <ReviewForm
+            bookingId={booking._id}
+            uid={uid}
+            onSubmitted={() => { setShowReview(false); onReviewed() }}
+            onCancel={() => setShowReview(false)}
+          />
         )}
       </div>
     </div>
+  )
+}
+
+function ReviewForm({ bookingId, uid, onSubmitted, onCancel }: {
+  bookingId: string
+  uid: string
+  onSubmitted: () => void
+  onCancel: () => void
+}) {
+  const [rating, setRating] = useState(0)
+  const [hovered, setHovered] = useState(0)
+  const [comment, setComment] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (rating === 0) { setError('Please select a rating.'); return }
+    setSubmitting(true)
+    setError('')
+    try {
+      await createReview(uid, bookingId, rating, comment)
+      onSubmitted()
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to submit')
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form className="review-form" onSubmit={handleSubmit}>
+      <p className="review-form-label">Rate your session</p>
+      <div className="review-stars-input">
+        {[1, 2, 3, 4, 5].map(n => (
+          <button
+            key={n}
+            type="button"
+            className={`review-star-btn${n <= (hovered || rating) ? ' active' : ''}`}
+            onMouseEnter={() => setHovered(n)}
+            onMouseLeave={() => setHovered(0)}
+            onClick={() => setRating(n)}
+          >★</button>
+        ))}
+      </div>
+      <textarea
+        className="review-comment"
+        placeholder="Share your experience (optional)"
+        value={comment}
+        onChange={e => setComment(e.target.value)}
+        rows={3}
+        maxLength={1000}
+      />
+      {error && <p className="review-error">{error}</p>}
+      <div className="review-form-actions">
+        <button type="button" className="review-cancel-btn" onClick={onCancel} disabled={submitting}>Cancel</button>
+        <button type="submit" className="review-submit-btn" disabled={submitting}>
+          {submitting ? 'Submitting…' : 'Submit review'}
+        </button>
+      </div>
+    </form>
   )
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { getLessons, createBooking, type DbLesson } from '../lib/api'
+import { getLessons, getBookings, createBooking, type DbLesson } from '../lib/api'
 import { categories } from '../data/categories'
 
 const BRAND = '#A93BFF'
@@ -16,9 +16,31 @@ export default function DashboardPage() {
   const [lessons, setLessons] = useState<DbLesson[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Maps lessonId -> booking status for active bookings
+  const [bookedLessons, setBookedLessons] = useState<Map<string, string>>(new Map())
 
   const displayName = user?.displayName ?? dbUser?.displayName ?? user?.email?.split('@')[0] ?? 'there'
   const firstName = displayName.split(' ')[0]
+
+  useEffect(() => {
+    if (user) {
+      getBookings(user.uid).then(bookings => {
+        const map = new Map<string, string>()
+        bookings
+          .filter(b => b.status !== 'cancelled')
+          .forEach(b => {
+            const lid = b.lessonId?._id
+            if (!lid) return
+            const existing = map.get(lid)
+            // active booking always wins over completed
+            const isActive = b.status === 'pending' || b.status === 'confirmed'
+            const existingActive = existing === 'pending' || existing === 'confirmed'
+            if (!existing || (isActive && !existingActive)) map.set(lid, b.status)
+          })
+        setBookedLessons(map)
+      }).catch(() => {})
+    }
+  }, [user])
 
   useEffect(() => {
     setLoading(true)
@@ -92,7 +114,7 @@ export default function DashboardPage() {
         {!loading && !error && lessons.length > 0 && (
           <div className="dash-lessons-grid">
             {lessons.map(lesson => (
-              <LessonCard key={lesson._id} lesson={lesson} currentUid={user?.uid} onBooked={refreshWallet} />
+              <LessonCard key={lesson._id} lesson={lesson} currentUid={user?.uid} onBooked={refreshWallet} bookingStatus={bookedLessons.get(lesson._id)} />
             ))}
           </div>
         )}
@@ -128,7 +150,7 @@ function SkeletonLessonCard() {
   )
 }
 
-function LessonCard({ lesson, currentUid, onBooked }: { lesson: DbLesson; currentUid?: string; onBooked?: () => void }) {
+function LessonCard({ lesson, currentUid, onBooked, bookingStatus }: { lesson: DbLesson; currentUid?: string; onBooked?: () => void; bookingStatus?: string }) {
   const color = BRAND
   const tutorName = lesson.tutorId?.userId?.displayName ?? 'Tutor'
   const tutorPhoto = lesson.tutorId?.profilePhoto ?? null
@@ -137,6 +159,11 @@ function LessonCard({ lesson, currentUid, onBooked }: { lesson: DbLesson; curren
   const isOwn = !!currentUid && lesson.tutorFirebaseUid === currentUid
   const [booking, setBooking] = useState<'idle' | 'loading' | 'done' | 'insufficient' | 'error'>('idle')
   const [bookError, setBookError] = useState('')
+
+  useEffect(() => {
+    // completed → allow re-booking; pending/confirmed → show booked
+    if (bookingStatus && bookingStatus !== 'completed') setBooking('done')
+  }, [bookingStatus])
 
   async function handleBook() {
     if (!currentUid) return
@@ -162,57 +189,47 @@ function LessonCard({ lesson, currentUid, onBooked }: { lesson: DbLesson; curren
       {lesson.coverImage && (
         <div className="lesson-card-cover" style={{ backgroundImage: `url(${lesson.coverImage})` }} />
       )}
-      <div className="category-card-accent" style={{ background: color }} />
 
-      <Link to={`/tutor/${lesson.tutorFirebaseUid}`} className="category-card-body lesson-card-link">
-        <div className="lesson-card-category" style={{ color }}>
-          {lesson.category}
-        </div>
-        <div className="category-name">{lesson.title}</div>
-
-        <div className="lesson-card-tutor-row">
-          {tutorPhoto ? (
-            <img
-              src={tutorPhoto}
-              alt={tutorName}
-              className="lesson-card-initials"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="lesson-card-initials lesson-card-initials-placeholder">
-              {tutorName.charAt(0).toUpperCase()}
-            </div>
-          )}
-          <div>
-            <div className="lesson-card-tutor-name">{tutorName}</div>
-            <div className="category-count">
-              ★ {rating.toFixed(1)} · {sessions} sessions
-            </div>
-          </div>
+      <Link to={`/lesson/${lesson._id}`} className="category-card-body lesson-card-link">
+        <div className="lesson-card-top-badges">
+          <span className="lesson-badge-cat" style={{ color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>
+            {lesson.category}
+          </span>
+          <span className="lesson-badge-duration">{lesson.duration} min</span>
         </div>
 
-        <div className="category-tags" style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {lesson.tags.map(tag => (
-            <span
-              key={tag}
-              className="tag tag-primary"
-              style={{ '--cat-color': color } as React.CSSProperties}
-            >
+        <div className="lesson-card-main-title">{lesson.title}</div>
+
+        <div className="lesson-card-tags-row">
+          {lesson.tags.slice(0, 3).map(tag => (
+            <span key={tag} className="tag tag-primary" style={{ '--cat-color': color } as React.CSSProperties}>
               {tag}
             </span>
           ))}
+        </div>
+
+        <div className="lesson-card-tutor-byline">
+          {tutorPhoto ? (
+            <img src={tutorPhoto} alt={tutorName} className="lesson-byline-avatar" referrerPolicy="no-referrer" />
+          ) : (
+            <div className="lesson-byline-avatar lesson-byline-avatar--initial" style={{ background: color }}>
+              {tutorName.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <span className="lesson-byline-name">{tutorName}</span>
+          {rating > 0 && <span className="lesson-byline-rating">★ {rating.toFixed(1)}</span>}
         </div>
       </Link>
 
       <div className="category-card-footer lesson-card-footer">
         <div className="lesson-price">
           <span className="lesson-price-num">₦{lesson.price.toLocaleString()}</span>
-          <span className="lesson-price-unit"> / {lesson.duration} min</span>
+          <span className="lesson-price-unit">/session</span>
         </div>
         {isOwn ? (
           <span className="lesson-own-badge">Your lesson</span>
         ) : booking === 'done' ? (
-          <span className="lesson-own-badge" style={{ color: '#16a34a', borderColor: '#bbf7d0' }}>Booked ✓</span>
+          <span className="lesson-own-badge" style={{ color: '#888', borderColor: '#e0e0e0' }}>Booked</span>
         ) : booking === 'insufficient' ? (
           <Link to="/fund-wallet" className="lesson-fund-btn">Fund wallet</Link>
         ) : (
@@ -223,7 +240,7 @@ function LessonCard({ lesson, currentUid, onBooked }: { lesson: DbLesson; curren
               onClick={handleBook}
               disabled={booking === 'loading'}
             >
-              {booking === 'loading' ? '…' : 'Book'}
+              {booking === 'loading' ? '…' : bookingStatus === 'completed' ? 'Book again' : 'Book'}
             </button>
             {booking === 'error' && <span style={{ fontSize: 11, color: '#dc2626', marginTop: 4 }}>{bookError}</span>}
           </>

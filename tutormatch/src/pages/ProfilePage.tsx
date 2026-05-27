@@ -94,69 +94,73 @@ export default function ProfilePage() {
 
       {/* Body */}
       <div className="tutor-dash-body">
-        {/* Stats */}
-        <div className="tutor-dash-stats">
-          {authLoading ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="skel-stat-card">
-                <div className="skel" style={{ height: 30, width: '50%' }} />
-                <div className="skel" style={{ height: 13, width: '70%' }} />
+        <div className="profile-body-grid">
+          {/* Account Details */}
+          <div className="category-card profile-detail-card">
+            <div className="profile-detail-card-inner">
+              <h2 className="tutor-dash-section-title">Account Details</h2>
+              <div className="tutor-profile-summary profile-summary-flat">
+                {authLoading ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="skel-profile-row">
+                      <div className="skel" style={{ height: 13, width: '25%' }} />
+                      <div className="skel" style={{ height: 13, width: '40%' }} />
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div className="tutor-profile-summary-row">
+                      <span className="tutor-profile-label">Full name</span>
+                      <span className="tutor-profile-value">{displayName}</span>
+                    </div>
+                    <div className="tutor-profile-summary-row">
+                      <span className="tutor-profile-label">Email</span>
+                      <span className="tutor-profile-value">{user?.email}</span>
+                    </div>
+                    <div className="tutor-profile-summary-row">
+                      <span className="tutor-profile-label">Member since</span>
+                      <span className="tutor-profile-value">{memberSince}</span>
+                    </div>
+                    <div className="tutor-profile-summary-row">
+                      <span className="tutor-profile-label">Login provider</span>
+                      <span className="tutor-profile-value" style={{ textTransform: 'capitalize' }}>
+                        {user?.providerData[0]?.providerId.replace('.com', '') ?? '—'}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
-            ))
-          ) : (
-            <>
-              <div className="tutor-stat-card">
-                <div className="tutor-stat-num">0</div>
-                <div className="tutor-stat-label">Lessons Booked</div>
-              </div>
-              <div className="tutor-stat-card">
-                <div className="tutor-stat-num">0</div>
-                <div className="tutor-stat-label">Upcoming</div>
-              </div>
-              <div className="tutor-stat-card">
-                <div className="tutor-stat-num">0</div>
-                <div className="tutor-stat-label">Completed</div>
-              </div>
-              <div className="tutor-stat-card tutor-stat-card--highlight">
-                <div className="tutor-stat-num" style={{ textTransform: 'capitalize' }}>
-                  {dbUser?.role ?? '—'}
-                </div>
-                <div className="tutor-stat-label">Account Type</div>
-              </div>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
 
-        {/* Account Details */}
-        <div className="tutor-dash-section">
-          <h2 className="tutor-dash-section-title">Account Details</h2>
-          <div className="tutor-profile-summary">
+          {/* Stats 2×2 */}
+          <div className="profile-stats-grid">
             {authLoading ? (
               Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="skel-profile-row">
-                  <div className="skel" style={{ height: 13, width: '25%' }} />
-                  <div className="skel" style={{ height: 13, width: '40%' }} />
+                <div key={i} className="category-card profile-stat-card">
+                  <div className="skel" style={{ height: 30, width: '50%', marginBottom: 8 }} />
+                  <div className="skel" style={{ height: 13, width: '70%' }} />
                 </div>
               ))
             ) : (
               <>
-                <div className="tutor-profile-summary-row">
-                  <span className="tutor-profile-label">Full name</span>
-                  <span className="tutor-profile-value">{displayName}</span>
+                <div className="category-card profile-stat-card">
+                  <div className="tutor-stat-num">0</div>
+                  <div className="tutor-stat-label">Lessons Booked</div>
                 </div>
-                <div className="tutor-profile-summary-row">
-                  <span className="tutor-profile-label">Email</span>
-                  <span className="tutor-profile-value">{user?.email}</span>
+                <div className="category-card profile-stat-card">
+                  <div className="tutor-stat-num">0</div>
+                  <div className="tutor-stat-label">Upcoming</div>
                 </div>
-                <div className="tutor-profile-summary-row">
-                  <span className="tutor-profile-label">Member since</span>
-                  <span className="tutor-profile-value">{memberSince}</span>
+                <div className="category-card profile-stat-card">
+                  <div className="tutor-stat-num">0</div>
+                  <div className="tutor-stat-label">Completed</div>
                 </div>
-                <div className="tutor-profile-summary-row">
-                  <span className="tutor-profile-label">Login provider</span>
-                  <span className="tutor-profile-value" style={{ textTransform: 'capitalize' }}>
-                    {user?.providerData[0]?.providerId.replace('.com', '') ?? '—'}
-                  </span>
+                <div className="category-card profile-stat-card profile-stat-highlight">
+                  <div className="tutor-stat-num" style={{ textTransform: 'capitalize' }}>
+                    {dbUser?.role ?? '—'}
+                  </div>
+                  <div className="tutor-stat-label">Account Type</div>
                 </div>
               </>
             )}

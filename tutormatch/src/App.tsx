@@ -14,6 +14,8 @@ import PayPage from './pages/PayPage'
 import TutorDashboardPage from './pages/TutorDashboardPage'
 import BookingsPage from './pages/BookingsPage'
 import TutorPublicProfilePage from './pages/TutorPublicProfilePage'
+import LessonPage from './pages/LessonPage'
+import AdminPage from './pages/AdminPage'
 import './App.css'
 
 function RootRedirect() {
@@ -57,6 +59,8 @@ export default function App() {
               <ProtectedRoute><BookingsPage /></ProtectedRoute>
             } />
             <Route path="tutor/:uid" element={<TutorPublicProfilePage />} />
+            <Route path="lesson/:id" element={<LessonPage />} />
+            <Route path="admin" element={<AdminPage />} />
             <Route path="subjects/:categorySlug" element={<CategoryPage />} />
             <Route path="subjects/:categorySlug/:tutorSlug" element={<TutorProfilePage />} />
           </Route>

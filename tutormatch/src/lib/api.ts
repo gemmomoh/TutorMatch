@@ -166,6 +166,7 @@ export interface TutorLesson {
   format: 'online' | 'in-person' | 'both';
   status: 'active' | 'draft' | 'archived';
   totalBookings: number;
+  coverImage?: string | null;
   createdAt: string;
 }
 

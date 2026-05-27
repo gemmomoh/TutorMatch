@@ -26,5 +26,3 @@ server/serviceAccountKey.json
 *.njsproj
 *.sln
 *.sw?
-.env
-.env.example

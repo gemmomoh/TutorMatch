@@ -56,91 +56,122 @@ export default function AuthPage({ mode: initialMode }: { mode: Mode }) {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
-        <Link to="/" className="auth-logo">
-          <div className="nav-logo-mark">T</div>
-          TutorMatch
-        </Link>
-
-        <h1 className="auth-title">
-          {mode === 'login' ? 'Welcome back' : 'Create your account'}
-        </h1>
-        <p className="auth-sub">
-          {mode === 'login'
-            ? 'Sign in to access your sessions and tutors.'
-            : 'Join thousands of students finding the perfect tutor.'}
-        </p>
-
-        <button
-          className="auth-google-btn"
-          onClick={handleGoogle}
-          disabled={loading}
-          type="button"
-        >
-          <GoogleIcon />
-          Continue with Google
-        </button>
-
-        <div className="auth-divider">
-          <span>or</span>
+      {/* Left panel — branded visual */}
+      <div className="auth-visual">
+        <div className="auth-visual-inner">
+          <Link to="/" className="auth-visual-logo">
+            <div className="nav-logo-mark">T</div>
+            TutorMatch
+          </Link>
+          <div className="auth-visual-copy">
+            <h2>Learn anything.<br />With the right person.</h2>
+            <p>Connect with expert tutors across every subject — from calculus to code to creative writing.</p>
+          </div>
+          <div className="auth-visual-stats">
+            <div className="auth-stat">
+              <span className="auth-stat-num">12k+</span>
+              <span className="auth-stat-label">Expert tutors</span>
+            </div>
+            <div className="auth-stat">
+              <span className="auth-stat-num">98%</span>
+              <span className="auth-stat-label">Satisfaction rate</span>
+            </div>
+            <div className="auth-stat">
+              <span className="auth-stat-num">50+</span>
+              <span className="auth-stat-label">Subjects</span>
+            </div>
+          </div>
         </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          {mode === 'signup' && (
+      {/* Right panel — form */}
+      <div className="auth-panel">
+        <div className="auth-form-wrapper">
+          <Link to="/" className="auth-logo-mobile">
+            <div className="nav-logo-mark">T</div>
+            TutorMatch
+          </Link>
+
+          <h1 className="auth-title">
+            {mode === 'login' ? 'Welcome back' : 'Create your account'}
+          </h1>
+          <p className="auth-sub">
+            {mode === 'login'
+              ? 'Sign in to access your sessions and tutors.'
+              : 'Join thousands of students finding the perfect tutor.'}
+          </p>
+
+          <button
+            className="auth-google-btn"
+            onClick={handleGoogle}
+            disabled={loading}
+            type="button"
+          >
+            <GoogleIcon />
+            Continue with Google
+          </button>
+
+          <div className="auth-divider">
+            <span>or</span>
+          </div>
+
+          <form onSubmit={handleSubmit} className="auth-form">
+            {mode === 'signup' && (
+              <div className="auth-field">
+                <label htmlFor="name">Full name</label>
+                <input
+                  id="name"
+                  type="text"
+                  placeholder="Alex Johnson"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  autoComplete="name"
+                />
+              </div>
+            )}
+
             <div className="auth-field">
-              <label htmlFor="name">Full name</label>
+              <label htmlFor="email">Email</label>
               <input
-                id="name"
-                type="text"
-                placeholder="Alex Johnson"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                id="email"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
-                autoComplete="name"
+                autoComplete="email"
               />
             </div>
-          )}
 
-          <div className="auth-field">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-            />
-          </div>
+            <div className="auth-field">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                placeholder={mode === 'signup' ? 'At least 6 characters' : '••••••••'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              />
+            </div>
 
-          <div className="auth-field">
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              placeholder={mode === 'signup' ? 'At least 6 characters' : '••••••••'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            />
-          </div>
+            {error && <p className="auth-error">{error}</p>}
 
-          {error && <p className="auth-error">{error}</p>}
+            <button className="btn-primary auth-submit" type="submit" disabled={loading}>
+              {loading ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+            </button>
+          </form>
 
-          <button className="btn-primary auth-submit" type="submit" disabled={loading}>
-            {loading ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
-          </button>
-        </form>
-
-        <p className="auth-switch">
-          {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
-          <button className="auth-switch-btn" onClick={toggleMode} type="button">
-            {mode === 'login' ? 'Sign up' : 'Sign in'}
-          </button>
-        </p>
+          <p className="auth-switch">
+            {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
+            <button className="auth-switch-btn" onClick={toggleMode} type="button">
+              {mode === 'login' ? 'Sign up' : 'Sign in'}
+            </button>
+          </p>
+        </div>
       </div>
     </div>
   )

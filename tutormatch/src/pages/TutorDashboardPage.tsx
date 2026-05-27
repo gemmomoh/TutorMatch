@@ -1,0 +1,245 @@
+import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
+import { getTutorProfile, getTutorLessons, type TutorProfile, type TutorLesson } from '../lib/api'
+const BRAND = '#A93BFF'
+import CreateLessonModal from '../components/CreateLessonModal'
+
+export default function TutorDashboardPage() {
+  const { user, dbUser, walletBalance } = useAuth()
+  const [profile, setProfile] = useState<TutorProfile | null>(null)
+  const [lessons, setLessons] = useState<TutorLesson[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [showCreateModal, setShowCreateModal] = useState(false)
+
+  const displayName = user?.displayName ?? dbUser?.displayName ?? user?.email?.split('@')[0] ?? 'Tutor'
+  const firstName = displayName.split(' ')[0]
+
+  useEffect(() => {
+    if (!user) return
+    setLoading(true)
+    Promise.all([
+      getTutorProfile(user.uid),
+      getTutorLessons(user.uid),
+    ])
+      .then(([p, l]) => { setProfile(p); setLessons(l) })
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false))
+  }, [user])
+
+  if (error) return <div className="tutor-dash-loading">Failed to load: {error}</div>
+
+  const activeLessons = lessons.filter(l => l.status === 'active')
+  const draftLessons = lessons.filter(l => l.status === 'draft')
+
+  const avgRate = lessons.length
+    ? Math.round(lessons.reduce((sum, l) => sum + l.price, 0) / lessons.length)
+    : null
+
+  return (
+    <div className="tutor-dash">
+      {/* Header */}
+      <div className="tutor-dash-header">
+        <div className="tutor-dash-header-inner">
+          <div className="tutor-dash-welcome">
+            <div className="tutor-dash-avatar">
+              {loading ? (
+                <div className="skel" style={{ width: 52, height: 52, borderRadius: '50%' }} />
+              ) : user?.photoURL ? (
+                <img src={user.photoURL} alt={displayName} referrerPolicy="no-referrer" />
+              ) : (
+                <span>{firstName.charAt(0).toUpperCase()}</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {loading ? (
+                <>
+                  <div className="skel" style={{ height: 22, width: 200 }} />
+                  <div className="skel" style={{ height: 14, width: 150 }} />
+                </>
+              ) : (
+                <>
+                  <h1 className="tutor-dash-title">Welcome back, {firstName}</h1>
+                  {profile && <p className="tutor-dash-headline">{profile.headline}</p>}
+                </>
+              )}
+            </div>
+          </div>
+          <div className="tutor-dash-header-actions">
+            <Link to="/become-tutor" className="tutor-dash-action-btn tutor-dash-action-btn--ghost">
+              Edit Profile
+            </Link>
+            <button className="tutor-dash-action-btn" onClick={() => setShowCreateModal(true)} disabled={loading}>+ New Lesson</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="tutor-dash-body">
+        {/* Stats row */}
+        <div className="tutor-dash-stats">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="skel-stat-card">
+                <div className="skel" style={{ height: 30, width: '50%' }} />
+                <div className="skel" style={{ height: 13, width: '70%' }} />
+              </div>
+            ))
+          ) : (
+            <>
+              <div className="tutor-stat-card">
+                <div className="tutor-stat-num">{profile?.totalSessions ?? 0}</div>
+                <div className="tutor-stat-label">Total Sessions</div>
+              </div>
+              <div className="tutor-stat-card">
+                <div className="tutor-stat-num">
+                  {profile?.rating ? profile.rating.toFixed(1) : '—'}
+                </div>
+                <div className="tutor-stat-label">Avg Rating</div>
+              </div>
+              <div className="tutor-stat-card">
+                <div className="tutor-stat-num">{profile?.totalReviews ?? 0}</div>
+                <div className="tutor-stat-label">Reviews</div>
+              </div>
+              <div className="tutor-stat-card tutor-stat-card--highlight">
+                <div className="tutor-stat-num">₦{walletBalance.toLocaleString()}</div>
+                <div className="tutor-stat-label">Wallet Balance</div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Profile summary */}
+        {!loading && profile && (
+          <div className="tutor-dash-section">
+            <h2 className="tutor-dash-section-title">Your Profile</h2>
+            <div className="tutor-profile-summary">
+              <div className="tutor-profile-summary-row">
+                <span className="tutor-profile-label">Category</span>
+                <span className="tutor-profile-value">{profile.category}</span>
+              </div>
+              <div className="tutor-profile-summary-row">
+                <span className="tutor-profile-label">Subjects</span>
+                <span className="tutor-profile-value">{profile.subjects.join(', ')}</span>
+              </div>
+              <div className="tutor-profile-summary-row">
+                <span className="tutor-profile-label">Avg. Rate</span>
+                <span className="tutor-profile-value">
+                  {avgRate !== null
+                    ? `${profile.currency === 'NGN' ? '₦' : '$'}${avgRate.toLocaleString()} / lesson`
+                    : '—'}
+                </span>
+              </div>
+              <div className="tutor-profile-summary-row">
+                <span className="tutor-profile-label">Format</span>
+                <span className="tutor-profile-value" style={{ textTransform: 'capitalize' }}>{profile.format}</span>
+              </div>
+              <div className="tutor-profile-summary-row">
+                <span className="tutor-profile-label">Status</span>
+                <span className={`tutor-status-badge tutor-status-badge--${profile.status}`}>
+                  {profile.status}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Lessons */}
+        <div className="tutor-dash-section">
+          <div className="tutor-dash-section-header">
+            <h2 className="tutor-dash-section-title">Your Lessons</h2>
+            {!loading && (
+              <span className="tutor-lessons-count">
+                {activeLessons.length} active · {draftLessons.length} draft
+              </span>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="tutor-lessons-grid">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="skel-tutor-lesson-card">
+                  <div className="skel" style={{ height: 4 }} />
+                  <div className="skel-tutor-lesson-body">
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <div className="skel" style={{ height: 12, width: '35%' }} />
+                      <div className="skel" style={{ height: 20, width: 50, borderRadius: 20 }} />
+                    </div>
+                    <div className="skel" style={{ height: 18, width: '75%' }} />
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <div className="skel" style={{ height: 22, width: 52, borderRadius: 20 }} />
+                      <div className="skel" style={{ height: 22, width: 44, borderRadius: 20 }} />
+                    </div>
+                  </div>
+                  <div className="skel-tutor-lesson-footer">
+                    <div className="skel" style={{ height: 14, width: 80 }} />
+                    <div className="skel" style={{ height: 12, width: 70 }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : lessons.length === 0 ? (
+            <div className="tutor-dash-empty">
+              <p>No lessons yet.</p>
+              <p className="tutor-dash-empty-sub">Create your first lesson to start getting bookings.</p>
+              <button className="tutor-dash-action-btn" style={{ marginTop: 16 }} onClick={() => setShowCreateModal(true)}>+ Create Lesson</button>
+            </div>
+          ) : (
+            <div className="tutor-lessons-grid">
+              {lessons.map(lesson => (
+                <TutorLessonCard key={lesson._id} lesson={lesson} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showCreateModal && user && profile && (
+        <CreateLessonModal
+          uid={user.uid}
+          tutorCurrency={profile.currency}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={lesson => {
+            setLessons(prev => [lesson, ...prev])
+            setShowCreateModal(false)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function TutorLessonCard({ lesson }: { lesson: TutorLesson }) {
+  const color = BRAND
+
+  return (
+    <div className="tutor-lesson-card">
+      <div className="tutor-lesson-card-accent" style={{ background: color }} />
+      <div className="tutor-lesson-card-body">
+        <div className="tutor-lesson-card-top">
+          <span className="tutor-lesson-category" style={{ color }}>{lesson.category}</span>
+          <span className={`tutor-lesson-status tutor-lesson-status--${lesson.status}`}>
+            {lesson.status}
+          </span>
+        </div>
+        <div className="tutor-lesson-title">{lesson.title}</div>
+        <div className="tutor-lesson-tags">
+          {lesson.tags.slice(0, 3).map(tag => (
+            <span key={tag} className="tag tag-primary" style={{ '--cat-color': color } as React.CSSProperties}>
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="tutor-lesson-card-footer">
+        <div className="tutor-lesson-price">
+          <span className="tutor-lesson-price-num">
+            {lesson.currency === 'NGN' ? '₦' : '$'}{lesson.price.toLocaleString()}
+          </span>
+          <span className="tutor-lesson-price-unit"> / {lesson.duration} min</span>
+        </div>
+        <span className="tutor-lesson-bookings">{lesson.totalBookings} bookings</span>
+      </div>
+    </div>
+  )
+}

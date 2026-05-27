@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
@@ -10,8 +10,9 @@ export default function Nav() {
   const [search, setSearch] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const { user, dbUser, signOut } = useAuth()
+  const { user, dbUser, walletBalance, signOut, switchRole, loading: authLoading } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -41,10 +42,10 @@ export default function Nav() {
     if (!user) return
     setDeleting(true)
     try {
-      const idToken = await user.getIdToken()
       await fetch(`${API}/auth/account`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: user.uid }),
       })
       await signOut()
       navigate('/')
@@ -56,10 +57,24 @@ export default function Nav() {
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault()
-    if (search.trim()) navigate(`/?q=${encodeURIComponent(search.trim())}`)
+    if (search.trim()) navigate(`/dashboard?q=${encodeURIComponent(search.trim())}`)
   }
 
   const isTutor = dbUser?.role === 'tutor'
+  const onTutorDash = location.pathname.startsWith('/tutor')
+  const [switching, setSwitching] = useState(false)
+
+  async function handleSwitchRole() {
+    if (!dbUser) return
+    setSwitching(true)
+    try {
+      const nextRole = onTutorDash ? 'student' : 'tutor'
+      await switchRole(nextRole)
+      navigate(nextRole === 'tutor' ? '/tutor/dashboard' : '/dashboard')
+    } finally {
+      setSwitching(false)
+    }
+  }
 
   return (
     <>
@@ -92,14 +107,28 @@ export default function Nav() {
                     Become a Tutor
                   </Link>
                 )}
-                {isTutor && (
-                  <Link to="/tutor/dashboard" className="nav-become-btn">
-                    Tutor Dashboard
+                {isTutor && onTutorDash && (
+                  <button type="button" className="nav-become-btn nav-become-btn--ghost" onClick={handleSwitchRole} disabled={switching}>
+                    {switching ? '…' : 'Switch to Student'}
+                  </button>
+                )}
+                {isTutor && !onTutorDash && (
+                  <button type="button" className="nav-become-btn" onClick={handleSwitchRole} disabled={switching}>
+                    {switching ? '…' : 'Switch to Tutor'}
+                  </button>
+                )}
+
+                {authLoading ? (
+                  <div className="skel" style={{ height: 32, width: 88, borderRadius: 20 }} />
+                ) : (
+                  <Link to="/fund-wallet" className="nav-wallet-chip">
+                    ₦{walletBalance.toLocaleString()}
                   </Link>
                 )}
 
                 <div className="nav-user" ref={menuRef}>
                   <button
+                    type="button"
                     className="nav-avatar-btn"
                     onClick={() => { setMenuOpen(!menuOpen); setConfirmDelete(false) }}
                     aria-label="Account menu"
@@ -127,7 +156,7 @@ export default function Nav() {
                             <p className="nav-user-email">{user.email}</p>
                             {dbUser && (
                               <span className="nav-user-role-badge">
-                                {dbUser.role === 'tutor' ? '🎓 Tutor' : '📚 Student'}
+                                {dbUser?.role === 'tutor' ? '🎓 Tutor' : '📚 Student'}
                               </span>
                             )}
                           </div>
@@ -140,6 +169,9 @@ export default function Nav() {
                           </Link>
                           <Link to="/bookings" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
                             My Bookings
+                          </Link>
+                          <Link to="/fund-wallet" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
+                            Fund Wallet
                           </Link>
                           <hr className="nav-menu-divider" />
                           <button className="nav-menu-item nav-signout" onClick={handleSignOut}>

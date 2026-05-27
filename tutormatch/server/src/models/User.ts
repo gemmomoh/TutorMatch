@@ -6,6 +6,8 @@ export interface IUser extends Document {
   displayName: string | null;
   photoURL: string | null;
   role: 'student' | 'tutor';
+  activeRole: 'student' | 'tutor';
+  walletBalance: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -17,6 +19,8 @@ const userSchema = new Schema<IUser>(
     displayName: { type: String, default: null },
     photoURL: { type: String, default: null },
     role: { type: String, enum: ['student', 'tutor'], default: 'student' },
+    activeRole: { type: String, enum: ['student', 'tutor'], default: 'student' },
+    walletBalance: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );

@@ -1,75 +1,53 @@
 import { Router, Request, Response } from 'express';
-import admin from '../config/firebaseAdmin';
 import { User } from '../models/User';
 import { TutorProfile } from '../models/TutorProfile';
 
 const router = Router();
 
-// POST /api/auth/sync
-// Verifies Firebase ID token, upserts user in MongoDB, returns the DB user
+// POST /api/auth/sync  — body: { uid, email, displayName, photoURL }
 router.post('/sync', async (req: Request, res: Response) => {
-  const authHeader = req.headers.authorization;
+  const { uid, email, displayName, photoURL } = req.body;
 
-  if (!authHeader?.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Missing or invalid Authorization header' });
+  if (!uid) {
+    res.status(400).json({ error: 'Missing uid' });
     return;
   }
-
-  const idToken = authHeader.split('Bearer ')[1];
-
-  let decodedToken;
-  try {
-    decodedToken = await admin.auth().verifyIdToken(idToken);
-  } catch {
-    res.status(401).json({ error: 'Invalid Firebase token' });
-    return;
-  }
-
-  const { uid, email, name, picture } = decodedToken;
 
   const dbUser = await User.findOneAndUpdate(
     { firebaseUid: uid },
     {
-      $set: {
-        email: email ?? '',
-        displayName: name ?? null,
-        photoURL: picture ?? null,
-      },
+      $set: { email: email ?? '', displayName: displayName ?? null, photoURL: photoURL ?? null },
       $setOnInsert: { firebaseUid: uid, role: 'student' },
     },
-    { upsert: true, new: true, runValidators: true }
+    { upsert: true, returnDocument: 'after', runValidators: true }
   );
 
   res.json({ user: dbUser });
 });
 
-// DELETE /api/auth/account
-// Deletes the user's MongoDB records and their Firebase account
+// POST /api/auth/switch-role  — body: { uid, activeRole }
+router.post('/switch-role', async (req: Request, res: Response) => {
+  const { uid, activeRole } = req.body;
+  if (!uid || !activeRole) { res.status(400).json({ error: 'Missing uid or activeRole' }); return; }
+  if (!['student', 'tutor'].includes(activeRole)) { res.status(400).json({ error: 'Invalid role' }); return; }
+
+  const user = await User.findOne({ firebaseUid: uid });
+  if (!user) { res.status(404).json({ error: 'User not found' }); return; }
+  if (user.role !== 'tutor') { res.status(403).json({ error: 'Not a registered tutor' }); return; }
+
+  const updated = await User.findByIdAndUpdate(user._id, { activeRole }, { returnDocument: 'after' });
+  res.json({ user: updated });
+});
+
+// DELETE /api/auth/account  — body: { uid }
 router.delete('/account', async (req: Request, res: Response) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized' });
-    return;
-  }
+  const { uid } = req.body;
+  if (!uid) { res.status(400).json({ error: 'Missing uid' }); return; }
 
-  let decoded;
-  try {
-    decoded = await admin.auth().verifyIdToken(authHeader.split('Bearer ')[1]);
-  } catch {
-    res.status(401).json({ error: 'Invalid token' });
-    return;
-  }
-
-  const { uid } = decoded;
-
-  // Delete MongoDB records
   await Promise.all([
     User.deleteOne({ firebaseUid: uid }),
     TutorProfile.deleteOne({ firebaseUid: uid }),
   ]);
-
-  // Delete Firebase account
-  await admin.auth().deleteUser(uid);
 
   res.json({ success: true });
 });

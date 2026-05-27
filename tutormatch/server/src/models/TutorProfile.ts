@@ -11,6 +11,13 @@ export interface IAvailabilitySlot {
   slots: string[]; // e.g. ['09:00', '14:00', '18:00']
 }
 
+export interface ICredential {
+  url: string;
+  label: string;
+  type: 'degree' | 'certificate' | 'id' | string;
+  uploadedAt: Date;
+}
+
 export interface ITutorProfile extends Document {
   userId: Types.ObjectId;
   firebaseUid: string;
@@ -34,6 +41,9 @@ export interface ITutorProfile extends Document {
   totalReviews: number;
   totalSessions: number;
   status: 'pending' | 'active' | 'suspended';
+  isVerified: boolean;
+  credentials: ICredential[];
+  verificationStatus: 'unsubmitted' | 'pending' | 'verified' | 'rejected';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -64,6 +74,16 @@ const tutorProfileSchema = new Schema<ITutorProfile>(
     totalReviews:    { type: Number, default: 0 },
     totalSessions:   { type: Number, default: 0 },
     status:          { type: String, enum: ['pending', 'active', 'suspended'], default: 'pending' },
+    isVerified:      { type: Boolean, default: false },
+    credentials: {
+      type: [{ url: String, label: String, type: String, uploadedAt: Date }],
+      default: [],
+    },
+    verificationStatus: {
+      type: String,
+      enum: ['unsubmitted', 'pending', 'verified', 'rejected'],
+      default: 'unsubmitted',
+    },
   },
   { timestamps: true }
 );

@@ -9,7 +9,21 @@
       "Bash(firebase login:*)",
       "Bash(npm init:*)",
       "Bash(npx ts-node:*)",
-      "Bash(grep:*)"
+      "Bash(grep:*)",
+      "Bash(curl -s http://localhost:5000/api/health)",
+      "Bash(gsutil ls:*)",
+      "Bash(gcloud storage buckets list:*)",
+      "Bash(firebase projects:list)",
+      "Bash(curl -s \"https://firebase.googleapis.com/v1beta1/projects/tutormatch-1d198/defaultLocation\")",
+      "Bash(gcloud alpha:*)",
+      "Bash(firebase use:*)",
+      "Bash(firebase apps:list)",
+      "Bash(gcloud storage:*)",
+      "Bash(gcloud auth list:*)",
+      "Bash(gcloud config:*)",
+      "Bash(gcloud auth:*)",
+      "Bash(curl -s -H 'Authorization: Bearer __CMDSUB_OUTPUT__' https://firebasestorage.googleapis.com/v1beta/projects/tutormatch-1d198/buckets)",
+      "Bash(gsutil cors:*)"
     ]
   }
 }

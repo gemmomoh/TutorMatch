@@ -16,6 +16,8 @@ import BookingsPage from './pages/BookingsPage'
 import TutorPublicProfilePage from './pages/TutorPublicProfilePage'
 import LessonPage from './pages/LessonPage'
 import AdminPage from './pages/AdminPage'
+import MessagesPage from './pages/MessagesPage'
+import TransactionHistoryPage from './pages/TransactionHistoryPage'
 import './App.css'
 
 function RootRedirect() {
@@ -57,6 +59,12 @@ export default function App() {
             } />
             <Route path="bookings" element={
               <ProtectedRoute><BookingsPage /></ProtectedRoute>
+            } />
+            <Route path="messages" element={
+              <ProtectedRoute><MessagesPage /></ProtectedRoute>
+            } />
+            <Route path="transactions" element={
+              <ProtectedRoute><TransactionHistoryPage /></ProtectedRoute>
             } />
             <Route path="tutor/:uid" element={<TutorPublicProfilePage />} />
             <Route path="lesson/:id" element={<LessonPage />} />

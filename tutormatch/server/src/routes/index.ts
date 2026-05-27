@@ -7,6 +7,7 @@ import uploadRoutes from './upload';
 import bookingRoutes from './bookings';
 import reviewRoutes from './reviews';
 import statsRoutes from './stats';
+import messageRoutes from './messages';
 
 const router = Router();
 
@@ -22,5 +23,6 @@ router.use('/upload', uploadRoutes);
 router.use('/bookings', bookingRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/stats', statsRoutes);
+router.use('/messages', messageRoutes);
 
 export default router;

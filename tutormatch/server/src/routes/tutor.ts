@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { User } from '../models/User';
 import { TutorProfile } from '../models/TutorProfile';
 import { Lesson } from '../models/Lesson';
+import { Booking } from '../models/Booking';
 
 const router = Router();
 
@@ -106,6 +107,50 @@ router.get('/lessons', async (req: Request, res: Response) => {
 
   const lessons = await Lesson.find({ tutorFirebaseUid: uid }).sort({ createdAt: -1 });
   res.json({ lessons });
+});
+
+// GET /api/tutor/students?uid=
+router.get('/students', async (req: Request, res: Response) => {
+  const uid = req.query.uid as string;
+  if (!uid) { res.status(400).json({ error: 'Missing uid' }); return; }
+
+  const profile = await TutorProfile.findOne({ firebaseUid: uid });
+  if (!profile) { res.status(404).json({ error: 'No tutor profile found' }); return; }
+
+  // Aggregate bookings grouped by studentId
+  const rows = await Booking.aggregate([
+    { $match: { tutorProfileId: profile._id, status: { $ne: 'cancelled' } } },
+    {
+      $group: {
+        _id: '$studentId',
+        totalSessions: { $sum: 1 },
+        lastBookingAt: { $max: '$scheduledAt' },
+        statuses: { $addToSet: '$status' },
+      },
+    },
+    { $sort: { lastBookingAt: -1 } },
+  ]);
+
+  // Populate student user info
+  const studentIds = rows.map(r => r._id);
+  const users = await User.find({ _id: { $in: studentIds } }, 'displayName photoURL email firebaseUid');
+  const userMap = new Map(users.map(u => [String(u._id), u]));
+
+  const students = rows.map(r => {
+    const u = userMap.get(String(r._id));
+    const hasActive = r.statuses.includes('pending') || r.statuses.includes('confirmed');
+    return {
+      studentId: String(r._id),
+      displayName: u?.displayName ?? null,
+      photoURL: u?.photoURL ?? null,
+      firebaseUid: u?.firebaseUid ?? null,
+      totalSessions: r.totalSessions,
+      lastBookingAt: r.lastBookingAt,
+      isActive: hasActive,
+    };
+  });
+
+  res.json({ students });
 });
 
 // GET /api/tutor/featured

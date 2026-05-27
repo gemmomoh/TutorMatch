@@ -24,7 +24,8 @@
       "Bash(gcloud auth:*)",
       "Bash(curl -s -H 'Authorization: Bearer __CMDSUB_OUTPUT__' https://firebasestorage.googleapis.com/v1beta/projects/tutormatch-1d198/buckets)",
       "Bash(gsutil cors:*)",
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(xargs ls:*)"
     ]
   }
 }

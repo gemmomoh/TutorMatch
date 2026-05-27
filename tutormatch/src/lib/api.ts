@@ -255,6 +255,23 @@ export async function getTutorProfile(uid: string): Promise<TutorProfile> {
   return data.profile as TutorProfile;
 }
 
+export interface TutorStudent {
+  studentId: string;
+  displayName: string | null;
+  photoURL: string | null;
+  firebaseUid: string | null;
+  totalSessions: number;
+  lastBookingAt: string;
+  isActive: boolean;
+}
+
+export async function getTutorStudents(uid: string): Promise<TutorStudent[]> {
+  const res = await fetch(`${API_BASE}/tutor/students?uid=${encodeURIComponent(uid)}`);
+  if (!res.ok) throw new Error('Failed to fetch students');
+  const data = await res.json();
+  return data.students as TutorStudent[];
+}
+
 export async function getTutorLessons(uid: string): Promise<TutorLesson[]> {
   const res = await fetch(`${API_BASE}/tutor/lessons?uid=${encodeURIComponent(uid)}`);
   if (!res.ok) throw new Error('Failed to fetch tutor lessons');
@@ -460,4 +477,185 @@ export async function adminVerify(profileId: string, approved: boolean): Promise
     body: JSON.stringify({ approved }),
   });
   if (!res.ok) throw new Error('Failed to update verification');
+}
+
+// ── Transactions ─────────────────────────────────────────
+export type TransactionType = 'fund' | 'withdraw' | 'payment' | 'earning' | 'refund' | 'refund_debit' | 'all';
+
+export interface WalletTransaction {
+  _id: string;
+  userFirebaseUid: string;
+  type: Exclude<TransactionType, 'all'>;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  description: string;
+  relatedBookingId?: string;
+  createdAt: string;
+}
+
+export interface TransactionsResponse {
+  transactions: WalletTransaction[];
+  total: number;
+  page: number;
+  pages: number;
+}
+
+export async function getTransactions(
+  uid: string,
+  type: TransactionType = 'all',
+  page = 1,
+  limit = 20
+): Promise<TransactionsResponse> {
+  const query = new URLSearchParams({ uid, type, page: String(page), limit: String(limit) });
+  const res = await fetch(`${API_BASE}/wallet/transactions?${query}`);
+  if (!res.ok) throw new Error('Failed to fetch transactions');
+  return res.json();
+}
+
+// ── Messages ─────────────────────────────────────────────
+export type MessageType = 'text' | 'offer';
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+export interface OfferData {
+  title: string;
+  description: string;
+  price: number;
+  currency: string;
+  duration: number;
+  scheduledAt: string;
+  lessonId: string;
+  tutorProfileId: string;
+  status: OfferStatus;
+  bookingId?: string | null;
+}
+
+export interface Message {
+  _id: string;
+  senderUid: string;
+  receiverUid: string;
+  content: string;
+  type: MessageType;
+  offerData?: OfferData | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface Conversation {
+  _id: string; // partnerUid
+  lastMessage: Message;
+  unreadCount: number;
+  partnerInfo: { firebaseUid: string; displayName: string | null; photoURL: string | null } | null;
+}
+
+export async function getConversations(uid: string): Promise<Conversation[]> {
+  const res = await fetch(`${API_BASE}/messages/conversations?uid=${encodeURIComponent(uid)}`);
+  if (!res.ok) throw new Error('Failed to fetch conversations');
+  const data = await res.json();
+  return data.conversations as Conversation[];
+}
+
+export async function getMessageThread(uid: string, otherUid: string): Promise<Message[]> {
+  const res = await fetch(
+    `${API_BASE}/messages/thread?uid=${encodeURIComponent(uid)}&otherUid=${encodeURIComponent(otherUid)}`
+  );
+  if (!res.ok) throw new Error('Failed to fetch messages');
+  const data = await res.json();
+  return data.messages as Message[];
+}
+
+export async function sendMessage(senderUid: string, receiverUid: string, content: string): Promise<Message> {
+  const res = await fetch(`${API_BASE}/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ senderUid, receiverUid, content }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to send message');
+  }
+  const data = await res.json();
+  return data.message as Message;
+}
+
+export interface SendOfferPayload {
+  senderUid: string;
+  receiverUid: string;
+  lessonId: string;
+  title: string;
+  description: string;
+  price: number;
+  currency: string;
+  duration: number;
+  scheduledAt: string;
+}
+
+export async function sendOffer(payload: SendOfferPayload): Promise<Message> {
+  const res = await fetch(`${API_BASE}/messages/offer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to send offer');
+  }
+  const data = await res.json();
+  return data.message as Message;
+}
+
+export async function acceptOffer(messageId: string, uid: string): Promise<{ message: Message; booking: Booking }> {
+  const res = await fetch(`${API_BASE}/messages/offer/${messageId}/accept`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to accept offer');
+  }
+  return res.json();
+}
+
+export async function declineOffer(messageId: string, uid: string): Promise<Message> {
+  const res = await fetch(`${API_BASE}/messages/offer/${messageId}/decline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to decline offer');
+  }
+  const data = await res.json();
+  return data.message as Message;
+}
+
+export async function cancelOffer(messageId: string, uid: string): Promise<Message> {
+  const res = await fetch(`${API_BASE}/messages/offer/${messageId}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to cancel offer');
+  }
+  const data = await res.json();
+  return data.message as Message;
+}
+
+export async function markThreadRead(uid: string, otherUid: string): Promise<void> {
+  await fetch(`${API_BASE}/messages/read`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid, otherUid }),
+  });
+}
+
+export async function getMessageUserInfo(uid: string): Promise<{ firebaseUid: string; displayName: string | null; photoURL: string | null }> {
+  const res = await fetch(`${API_BASE}/messages/user-info?uid=${encodeURIComponent(uid)}`);
+  if (!res.ok) throw new Error('User not found');
+  const data = await res.json();
+  return data.user;
 }

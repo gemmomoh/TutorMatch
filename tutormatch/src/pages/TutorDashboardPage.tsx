@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { getTutorProfile, getTutorLessons, type TutorProfile, type TutorLesson } from '../lib/api'
+import { getTutorProfile, getTutorLessons, getTutorStudents, type TutorProfile, type TutorLesson, type TutorStudent } from '../lib/api'
 const BRAND = '#A93BFF'
 import CreateLessonModal from '../components/CreateLessonModal'
 
@@ -12,6 +12,7 @@ export default function TutorDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [students, setStudents] = useState<TutorStudent[]>([])
 
   const displayName = user?.displayName ?? dbUser?.displayName ?? user?.email?.split('@')[0] ?? 'Tutor'
   const firstName = displayName.split(' ')[0]
@@ -22,8 +23,9 @@ export default function TutorDashboardPage() {
     Promise.all([
       getTutorProfile(user.uid),
       getTutorLessons(user.uid),
+      getTutorStudents(user.uid),
     ])
-      .then(([p, l]) => { setProfile(p); setLessons(l) })
+      .then(([p, l, s]) => { setProfile(p); setLessons(l); setStudents(s) })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false))
   }, [user])
@@ -207,6 +209,59 @@ export default function TutorDashboardPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* My Students */}
+        <div className="tutor-dash-section" style={{ marginTop: 24 }}>
+          <div className="tutor-dash-section-header">
+            <h2 className="tutor-dash-section-title">My Students</h2>
+            {!loading && (
+              <span className="tutor-lessons-count">
+                {students.length} student{students.length !== 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="tutor-students-list">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="tutor-student-row">
+                  <div className="skel" style={{ width: 40, height: 40, borderRadius: '50%', flexShrink: 0 }} />
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="skel" style={{ height: 14, width: '40%' }} />
+                    <div className="skel" style={{ height: 12, width: '25%' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : students.length === 0 ? (
+            <div className="tutor-dash-empty">
+              <p>No students yet.</p>
+              <p className="tutor-dash-empty-sub">Students will appear here once they book your lessons.</p>
+            </div>
+          ) : (
+            <div className="tutor-students-list">
+              {students.map(s => (
+                <div key={s.studentId} className="tutor-student-row">
+                  <div className="tutor-student-avatar">
+                    {s.photoURL
+                      ? <img src={s.photoURL} alt={s.displayName ?? 'Student'} referrerPolicy="no-referrer" />
+                      : <span>{(s.displayName ?? '?').charAt(0).toUpperCase()}</span>
+                    }
+                  </div>
+                  <div className="tutor-student-info">
+                    <span className="tutor-student-name">{s.displayName ?? 'Unknown Student'}</span>
+                    <span className="tutor-student-meta">
+                      {s.totalSessions} session{s.totalSessions !== 1 ? 's' : ''} · last {new Date(s.lastBookingAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <span className={`tutor-student-badge${s.isActive ? ' tutor-student-badge--active' : ''}`}>
+                    {s.isActive ? 'Active' : 'Past'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

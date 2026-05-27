@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Booking } from '../models/Booking';
 import { Lesson } from '../models/Lesson';
 import { User } from '../models/User';
-import { TutorProfile } from '../models/TutorProfile';
+import { Transaction } from '../models/Transaction';
 
 const router = Router();
 
@@ -42,8 +42,11 @@ router.post('/', async (req: Request, res: Response) => {
   const tutor = await User.findOne({ firebaseUid: lesson.tutorFirebaseUid });
   if (!tutor) { res.status(404).json({ error: 'Tutor account not found' }); return; }
 
+  const studentBalanceBefore = studentBalance;
+  const tutorBalanceBefore = tutor.walletBalance ?? 0;
+
   student.walletBalance = studentBalance - lesson.price;
-  tutor.walletBalance = (tutor.walletBalance ?? 0) + lesson.price;
+  tutor.walletBalance = tutorBalanceBefore + lesson.price;
   await Promise.all([student.save(), tutor.save()]);
 
   const booking = await Booking.create({
@@ -57,7 +60,27 @@ router.post('/', async (req: Request, res: Response) => {
     status: 'confirmed',
   });
 
-  await Lesson.findByIdAndUpdate(lesson._id, { $inc: { totalBookings: 1 } });
+  await Promise.all([
+    Lesson.findByIdAndUpdate(lesson._id, { $inc: { totalBookings: 1 } }),
+    Transaction.create({
+      userFirebaseUid: uid,
+      type: 'payment',
+      amount: lesson.price,
+      balanceBefore: studentBalanceBefore,
+      balanceAfter: student.walletBalance,
+      description: `Lesson booking: ${lesson.title}`,
+      relatedBookingId: booking._id,
+    }),
+    Transaction.create({
+      userFirebaseUid: lesson.tutorFirebaseUid,
+      type: 'earning',
+      amount: lesson.price,
+      balanceBefore: tutorBalanceBefore,
+      balanceAfter: tutor.walletBalance,
+      description: `Earning from lesson: ${lesson.title}`,
+      relatedBookingId: booking._id,
+    }),
+  ]);
 
   res.status(201).json({ booking });
 });
@@ -98,7 +121,7 @@ router.patch('/:id/cancel', async (req: Request, res: Response) => {
   if (booking.status === 'cancelled') { res.status(400).json({ error: 'Already cancelled' }); return; }
   if (booking.status === 'completed') { res.status(400).json({ error: 'Cannot cancel a completed booking' }); return; }
 
-  // Populate lesson to get tutorFirebaseUid
+  // Populate lesson to get tutorFirebaseUid and title
   await booking.populate('lessonId');
   const lesson = booking.lessonId as unknown as import('../models/Lesson').ILesson;
 
@@ -108,15 +131,41 @@ router.patch('/:id/cancel', async (req: Request, res: Response) => {
   await booking.save();
   await Lesson.findByIdAndUpdate(lesson._id, { $inc: { totalBookings: -1 } });
 
-  // Refund student, deduct from tutor
-  student.walletBalance = (student.walletBalance ?? 0) + booking.totalPrice;
+  const studentBalanceBefore = student.walletBalance ?? 0;
+  student.walletBalance = studentBalanceBefore + booking.totalPrice;
+
+  const txPromises: Promise<unknown>[] = [
+    student.save(),
+    Transaction.create({
+      userFirebaseUid: uid,
+      type: 'refund',
+      amount: booking.totalPrice,
+      balanceBefore: studentBalanceBefore,
+      balanceAfter: student.walletBalance,
+      description: `Refund: ${lesson.title}`,
+      relatedBookingId: booking._id,
+    }),
+  ];
+
   if (tutor) {
-    const tutorBalance = tutor.walletBalance ?? 0;
-    tutor.walletBalance = tutorBalance - Math.min(tutorBalance, booking.totalPrice);
-    await Promise.all([student.save(), tutor.save()]);
-  } else {
-    await student.save();
+    const tutorBalanceBefore = tutor.walletBalance ?? 0;
+    const deduction = Math.min(tutorBalanceBefore, booking.totalPrice);
+    tutor.walletBalance = tutorBalanceBefore - deduction;
+    txPromises.push(
+      tutor.save(),
+      Transaction.create({
+        userFirebaseUid: lesson.tutorFirebaseUid,
+        type: 'refund_debit',
+        amount: deduction,
+        balanceBefore: tutorBalanceBefore,
+        balanceAfter: tutor.walletBalance,
+        description: `Booking cancelled: ${lesson.title}`,
+        relatedBookingId: booking._id,
+      })
+    );
   }
+
+  await Promise.all(txPromises);
 
   res.json({ booking });
 });

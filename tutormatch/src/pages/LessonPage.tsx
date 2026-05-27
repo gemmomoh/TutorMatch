@@ -272,6 +272,15 @@ export default function LessonPage() {
                 </div>
               </div>
 
+              {!isOwn && user && (
+                <Link
+                  to={`/messages?with=${tutorUid}&lessonId=${lesson._id}`}
+                  className="lesson-page-msg-btn"
+                >
+                  💬 Message tutor
+                </Link>
+              )}
+
               <Link to={`/tutor/${tutorUid}`} className="lesson-page-view-tutor">
                 View tutor profile →
               </Link>

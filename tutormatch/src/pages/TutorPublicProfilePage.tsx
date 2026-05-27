@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { getTutorProfile, getTutorLessons, getTutors, createBooking, getReviews, type TutorProfile, type TutorLesson, type TutorListItem, type Review } from '../lib/api'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { StarIcon, Calendar01Icon, Video01Icon, Location01Icon } from '@hugeicons/core-free-icons'
+import { StarIcon, Calendar01Icon, Video01Icon, Location01Icon, Message01Icon } from '@hugeicons/core-free-icons'
 
 const BRAND = '#A93BFF'
 
@@ -209,16 +209,30 @@ export default function TutorPublicProfilePage() {
                   <span className="profile-card-stat-lbl">Reviews</span>
                 </div>
               </div>
-              <button
-                className="profile-book-btn"
-                onClick={() => {
-                  if (!user) { navigate('/login'); return }
-                  document.getElementById('lessons')?.scrollIntoView({ behavior: 'smooth' })
-                }}
-              >
-                <HugeiconsIcon icon={Calendar01Icon} size={20} strokeWidth={2} />
-                {lessons.length > 0 ? 'Book a Session' : 'No lessons yet'}
-              </button>
+              <div className="profile-book-actions">
+                <button
+                  className="profile-book-btn"
+                  onClick={() => {
+                    if (!user) { navigate('/login'); return }
+                    document.getElementById('lessons')?.scrollIntoView({ behavior: 'smooth' })
+                  }}
+                >
+                  <HugeiconsIcon icon={Calendar01Icon} size={20} strokeWidth={2} />
+                  {lessons.length > 0 ? 'Book a Session' : 'No lessons yet'}
+                </button>
+                {uid && uid !== user?.uid && (
+                  <button
+                    className="profile-chat-btn"
+                    onClick={() => {
+                      if (!user) { navigate('/login'); return }
+                      navigate(`/messages?with=${uid}`)
+                    }}
+                    title="Send a message"
+                  >
+                    <HugeiconsIcon icon={Message01Icon} size={20} strokeWidth={2} />
+                  </button>
+                )}
+              </div>
               <div className="profile-quick-facts">
                 <div className="profile-quick-fact">
                   <span className="profile-quick-fact-label">Format</span>

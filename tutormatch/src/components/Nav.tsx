@@ -170,8 +170,14 @@ export default function Nav() {
                           <Link to="/bookings" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
                             My Bookings
                           </Link>
+                          <Link to="/messages" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
+                            Messages
+                          </Link>
                           <Link to="/fund-wallet" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
                             Fund Wallet
+                          </Link>
+                          <Link to="/transactions" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
+                            Transactions
                           </Link>
                           <hr className="nav-menu-divider" />
                           <button className="nav-menu-item nav-signout" onClick={handleSignOut}>

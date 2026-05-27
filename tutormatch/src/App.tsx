@@ -9,7 +9,7 @@ import TutorProfilePage from './pages/TutorProfilePage'
 import AuthPage from './pages/AuthPage'
 import BecomeTutorPage from './pages/BecomeTutorPage'
 import ProfilePage from './pages/ProfilePage'
-import FundWalletPage from './pages/FundWalletPage'
+import WalletPage from './pages/WalletPage'
 import PayPage from './pages/PayPage'
 import TutorDashboardPage from './pages/TutorDashboardPage'
 import BookingsPage from './pages/BookingsPage'
@@ -17,7 +17,6 @@ import TutorPublicProfilePage from './pages/TutorPublicProfilePage'
 import LessonPage from './pages/LessonPage'
 import AdminPage from './pages/AdminPage'
 import MessagesPage from './pages/MessagesPage'
-import TransactionHistoryPage from './pages/TransactionHistoryPage'
 import './App.css'
 
 function RootRedirect() {
@@ -48,9 +47,11 @@ export default function App() {
             <Route path="become-tutor" element={
               <ProtectedRoute><BecomeTutorPage /></ProtectedRoute>
             } />
-            <Route path="fund-wallet" element={
-              <ProtectedRoute><FundWalletPage /></ProtectedRoute>
+            <Route path="wallet" element={
+              <ProtectedRoute><WalletPage /></ProtectedRoute>
             } />
+            <Route path="fund-wallet" element={<Navigate to="/wallet" replace />} />
+            <Route path="transactions" element={<Navigate to="/wallet" replace />} />
             <Route path="pay" element={
               <ProtectedRoute><PayPage /></ProtectedRoute>
             } />
@@ -62,9 +63,6 @@ export default function App() {
             } />
             <Route path="messages" element={
               <ProtectedRoute><MessagesPage /></ProtectedRoute>
-            } />
-            <Route path="transactions" element={
-              <ProtectedRoute><TransactionHistoryPage /></ProtectedRoute>
             } />
             <Route path="tutor/:uid" element={<TutorPublicProfilePage />} />
             <Route path="lesson/:id" element={<LessonPage />} />

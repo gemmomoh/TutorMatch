@@ -80,7 +80,7 @@ export default function PayPage() {
 
           {Number(amount) > walletBalance && (
             <p className="wallet-warn">
-              Insufficient balance. <a href="/fund-wallet">Fund wallet →</a>
+              Insufficient balance. <a href="/wallet">Fund wallet →</a>
             </p>
           )}
 

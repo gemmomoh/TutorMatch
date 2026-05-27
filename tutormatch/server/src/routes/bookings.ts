@@ -85,6 +85,83 @@ router.post('/', async (req: Request, res: Response) => {
   res.status(201).json({ booking });
 });
 
+// GET /api/bookings/tutor?uid= — bookings for a tutor's lessons
+router.get('/tutor', async (req: Request, res: Response) => {
+  const uid = req.query.uid as string;
+  if (!uid) { res.status(400).json({ error: 'Missing uid' }); return; }
+
+  const { TutorProfile } = await import('../models/TutorProfile');
+  const profile = await TutorProfile.findOne({ firebaseUid: uid }, '_id');
+  if (!profile) { res.status(404).json({ error: 'Tutor profile not found' }); return; }
+
+  const bookings = await Booking.find({
+    tutorProfileId: profile._id,
+    status: { $in: ['confirmed', 'completed'] },
+  })
+    .sort({ scheduledAt: 1 })
+    .populate({ path: 'lessonId', select: 'title category subject price currency duration coverImage' })
+    .populate({ path: 'studentId', select: 'displayName photoURL firebaseUid' });
+
+  res.json({ bookings });
+});
+
+// PATCH /api/bookings/:id/complete  — body: { uid } (tutor marks session done)
+router.patch('/:id/complete', async (req: Request, res: Response) => {
+  const { uid } = req.body;
+  if (!uid) { res.status(400).json({ error: 'Missing uid' }); return; }
+
+  const { TutorProfile } = await import('../models/TutorProfile');
+  const profile = await TutorProfile.findOne({ firebaseUid: uid }, '_id');
+  if (!profile) { res.status(404).json({ error: 'Tutor profile not found' }); return; }
+
+  const booking = await Booking.findOne({ _id: req.params.id, tutorProfileId: profile._id });
+  if (!booking) { res.status(404).json({ error: 'Booking not found' }); return; }
+  if (booking.status === 'completed') { res.status(400).json({ error: 'Already completed' }); return; }
+  if (booking.status !== 'confirmed') { res.status(400).json({ error: 'Booking is not confirmed' }); return; }
+
+  booking.status = 'completed';
+  await booking.save();
+
+  await TutorProfile.findByIdAndUpdate(profile._id, { $inc: { totalSessions: 1 } });
+
+  res.json({ booking });
+});
+
+// GET /api/bookings/between?uid=A&otherUid=B — active bookings between two users
+router.get('/between', async (req: Request, res: Response) => {
+  const { uid, otherUid } = req.query as { uid: string; otherUid: string };
+  if (!uid || !otherUid) { res.status(400).json({ error: 'Missing uid or otherUid' }); return; }
+
+  const [userA, userB] = await Promise.all([
+    User.findOne({ firebaseUid: uid }),
+    User.findOne({ firebaseUid: otherUid }),
+  ]);
+  if (!userA || !userB) { res.status(404).json({ error: 'User not found' }); return; }
+
+  // Find bookings where A is student and B is tutor, or B is student and A is tutor
+  const { TutorProfile } = await import('../models/TutorProfile');
+  const [profileA, profileB] = await Promise.all([
+    TutorProfile.findOne({ firebaseUid: uid }, '_id'),
+    TutorProfile.findOne({ firebaseUid: otherUid }, '_id'),
+  ]);
+
+  const orClauses: object[] = [];
+  if (profileB) orClauses.push({ studentId: userA._id, tutorProfileId: profileB._id });
+  if (profileA) orClauses.push({ studentId: userB._id, tutorProfileId: profileA._id });
+
+  if (orClauses.length === 0) { res.json({ bookings: [] }); return; }
+
+  const bookings = await Booking.find({
+    $or: orClauses,
+    status: { $in: ['pending', 'confirmed'] },
+  })
+    .sort({ createdAt: -1 })
+    .populate({ path: 'lessonId', select: 'title category subject price currency duration coverImage' })
+    .populate({ path: 'tutorProfileId', select: 'headline rating profilePhoto userId', populate: { path: 'userId', select: 'displayName' } });
+
+  res.json({ bookings });
+});
+
 // GET /api/bookings?uid=
 router.get('/', async (req: Request, res: Response) => {
   const uid = req.query.uid as string;

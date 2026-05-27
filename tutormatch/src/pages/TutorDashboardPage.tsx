@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { getTutorProfile, getTutorLessons, getTutorStudents, type TutorProfile, type TutorLesson, type TutorStudent } from '../lib/api'
+import { getTutorProfile, getTutorLessons, getTutorStudents, getTutorBookings, completeBooking, type TutorProfile, type TutorLesson, type TutorStudent, type TutorBooking } from '../lib/api'
 const BRAND = '#A93BFF'
 import CreateLessonModal from '../components/CreateLessonModal'
 
@@ -13,6 +13,7 @@ export default function TutorDashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [students, setStudents] = useState<TutorStudent[]>([])
+  const [bookings, setBookings] = useState<TutorBooking[]>([])
 
   const displayName = user?.displayName ?? dbUser?.displayName ?? user?.email?.split('@')[0] ?? 'Tutor'
   const firstName = displayName.split(' ')[0]
@@ -24,8 +25,9 @@ export default function TutorDashboardPage() {
       getTutorProfile(user.uid),
       getTutorLessons(user.uid),
       getTutorStudents(user.uid),
+      getTutorBookings(user.uid),
     ])
-      .then(([p, l, s]) => { setProfile(p); setLessons(l); setStudents(s) })
+      .then(([p, l, s, b]) => { setProfile(p); setLessons(l); setStudents(s); setBookings(b) })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false))
   }, [user])
@@ -211,6 +213,51 @@ export default function TutorDashboardPage() {
           </div>
         </div>
 
+        {/* Upcoming Bookings */}
+        <div className="tutor-dash-section" style={{ marginTop: 24 }}>
+          <div className="tutor-dash-section-header">
+            <h2 className="tutor-dash-section-title">Bookings</h2>
+            {!loading && (
+              <span className="tutor-lessons-count">
+                {bookings.filter(b => b.status === 'confirmed').length} upcoming
+              </span>
+            )}
+          </div>
+
+          {loading ? (
+            <div className="tutor-students-list">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <div key={i} className="tutor-student-row">
+                  <div className="skel" style={{ width: 40, height: 40, borderRadius: '50%', flexShrink: 0 }} />
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="skel" style={{ height: 14, width: '40%' }} />
+                    <div className="skel" style={{ height: 12, width: '25%' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : bookings.length === 0 ? (
+            <div className="tutor-dash-empty">
+              <p>No bookings yet.</p>
+              <p className="tutor-dash-empty-sub">Bookings from students will appear here.</p>
+            </div>
+          ) : (
+            <div className="tutor-students-list">
+              {bookings.map(b => (
+                <TutorBookingRow
+                  key={b._id}
+                  booking={b}
+                  onComplete={async () => {
+                    if (!user) return
+                    const updated = await completeBooking(user.uid, b._id)
+                    setBookings(prev => prev.map(x => x._id === updated._id ? { ...x, status: updated.status } : x))
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* My Students */}
         <div className="tutor-dash-section" style={{ marginTop: 24 }}>
           <div className="tutor-dash-section-header">
@@ -242,7 +289,7 @@ export default function TutorDashboardPage() {
           ) : (
             <div className="tutor-students-list">
               {students.map(s => (
-                <div key={s.studentId} className="tutor-student-row">
+                <Link key={s.studentId} to={`/messages?with=${s.firebaseUid ?? s.studentId}`} className="tutor-student-row" style={{ textDecoration: 'none', color: 'inherit' }}>
                   <div className="tutor-student-avatar">
                     {s.photoURL
                       ? <img src={s.photoURL} alt={s.displayName ?? 'Student'} referrerPolicy="no-referrer" />
@@ -258,7 +305,7 @@ export default function TutorDashboardPage() {
                   <span className={`tutor-student-badge${s.isActive ? ' tutor-student-badge--active' : ''}`}>
                     {s.isActive ? 'Active' : 'Past'}
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -275,6 +322,45 @@ export default function TutorDashboardPage() {
             setShowCreateModal(false)
           }}
         />
+      )}
+    </div>
+  )
+}
+
+function TutorBookingRow({ booking, onComplete }: { booking: TutorBooking; onComplete: () => Promise<void> }) {
+  const [loading, setLoading] = useState(false)
+  const student = booking.studentId
+  const lesson = booking.lessonId
+  const isCompleted = booking.status === 'completed'
+
+  return (
+    <div className="tutor-student-row" style={{ alignItems: 'flex-start' }}>
+      <div className="tutor-student-avatar" style={{ flexShrink: 0 }}>
+        {student?.photoURL
+          ? <img src={student.photoURL} alt={student.displayName ?? 'Student'} referrerPolicy="no-referrer" />
+          : <span>{(student?.displayName ?? '?').charAt(0).toUpperCase()}</span>
+        }
+      </div>
+      <div className="tutor-student-info" style={{ flex: 1 }}>
+        <span className="tutor-student-name">{student?.displayName ?? 'Unknown Student'}</span>
+        <span className="tutor-student-meta">
+          {lesson?.title ?? 'Lesson'} · {new Date(booking.scheduledAt).toLocaleDateString()} · {booking.currency === 'NGN' ? '₦' : '$'}{booking.totalPrice.toLocaleString()}
+        </span>
+      </div>
+      {isCompleted ? (
+        <span className="tutor-student-badge tutor-student-badge--active">Completed</span>
+      ) : (
+        <button
+          className="tutor-dash-action-btn"
+          style={{ fontSize: 12, padding: '6px 12px', flexShrink: 0 }}
+          disabled={loading}
+          onClick={async () => {
+            setLoading(true)
+            try { await onComplete() } finally { setLoading(false) }
+          }}
+        >
+          {loading ? '...' : 'Mark Complete'}
+        </button>
       )}
     </div>
   )

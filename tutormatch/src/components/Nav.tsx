@@ -62,6 +62,7 @@ export default function Nav() {
 
   const isTutor = dbUser?.role === 'tutor'
   const onTutorDash = location.pathname.startsWith('/tutor')
+  const onWalletPage = location.pathname === '/wallet' || location.pathname === '/transactions'
   const [switching, setSwitching] = useState(false)
 
   async function handleSwitchRole() {
@@ -87,7 +88,7 @@ export default function Nav() {
 
           {user ? (
             <>
-              <form className="nav-search-form" onSubmit={handleSearch}>
+              {!onWalletPage && <form className="nav-search-form" onSubmit={handleSearch}>
                 <svg className="nav-search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none">
                   <circle cx="8.5" cy="8.5" r="6" stroke="#9CA3AF" strokeWidth="1.8" />
                   <path d="M13 13l4 4" stroke="#9CA3AF" strokeWidth="1.8" strokeLinecap="round" />
@@ -99,7 +100,7 @@ export default function Nav() {
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                 />
-              </form>
+              </form>}
 
               <div className="nav-actions">
                 {!isTutor && (
@@ -118,10 +119,17 @@ export default function Nav() {
                   </button>
                 )}
 
+                <Link to="/messages" className="nav-icon-btn" aria-label="Messages">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                    <polyline points="22,6 12,13 2,6" />
+                  </svg>
+                </Link>
+
                 {authLoading ? (
                   <div className="skel" style={{ height: 32, width: 88, borderRadius: 20 }} />
                 ) : (
-                  <Link to="/fund-wallet" className="nav-wallet-chip">
+                  <Link to="/wallet" className="nav-wallet-chip">
                     ₦{walletBalance.toLocaleString()}
                   </Link>
                 )}
@@ -173,11 +181,8 @@ export default function Nav() {
                           <Link to="/messages" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
                             Messages
                           </Link>
-                          <Link to="/fund-wallet" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
-                            Fund Wallet
-                          </Link>
-                          <Link to="/transactions" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
-                            Transactions
+                          <Link to="/wallet" className="nav-menu-item" onClick={() => setMenuOpen(false)}>
+                            Wallet
                           </Link>
                           <hr className="nav-menu-divider" />
                           <button className="nav-menu-item nav-signout" onClick={handleSignOut}>

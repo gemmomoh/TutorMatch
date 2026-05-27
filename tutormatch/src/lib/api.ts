@@ -328,6 +328,61 @@ export async function getBookings(uid: string): Promise<Booking[]> {
   return data.bookings as Booking[];
 }
 
+export async function getBookingsBetween(uid: string, otherUid: string): Promise<Booking[]> {
+  const res = await fetch(
+    `${API_BASE}/bookings/between?uid=${encodeURIComponent(uid)}&otherUid=${encodeURIComponent(otherUid)}`
+  );
+  if (!res.ok) throw new Error('Failed to fetch bookings');
+  const data = await res.json();
+  return data.bookings as Booking[];
+}
+
+export interface TutorBooking {
+  _id: string;
+  status: 'confirmed' | 'completed';
+  totalPrice: number;
+  currency: string;
+  duration: number;
+  scheduledAt: string;
+  createdAt: string;
+  lessonId: {
+    _id: string;
+    title: string;
+    category: string;
+    subject: string;
+    price: number;
+    currency: string;
+    duration: number;
+    coverImage: string | null;
+  } | null;
+  studentId: {
+    displayName: string | null;
+    photoURL: string | null;
+    firebaseUid: string;
+  } | null;
+}
+
+export async function getTutorBookings(uid: string): Promise<TutorBooking[]> {
+  const res = await fetch(`${API_BASE}/bookings/tutor?uid=${encodeURIComponent(uid)}`);
+  if (!res.ok) throw new Error('Failed to fetch tutor bookings');
+  const data = await res.json();
+  return data.bookings as TutorBooking[];
+}
+
+export async function completeBooking(uid: string, bookingId: string): Promise<TutorBooking> {
+  const res = await fetch(`${API_BASE}/bookings/${bookingId}/complete`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Failed to complete booking');
+  }
+  const data = await res.json();
+  return data.booking as TutorBooking;
+}
+
 export async function cancelBooking(uid: string, bookingId: string): Promise<Booking> {
   const res = await fetch(`${API_BASE}/bookings/${bookingId}/cancel`, {
     method: 'PATCH',

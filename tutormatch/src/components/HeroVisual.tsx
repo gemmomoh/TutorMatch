@@ -9,10 +9,11 @@ export default function HeroVisual({ tilt }: { tilt: { x: number; y: number } })
       <div className="hero-card">
         <div className="hero-card-header">
           <div className="tutor-avatar">
+            {/*<img src={avatarUrl('Dr. Ngozi Adeyemi')} alt="Dr. Ngozi Adeyemi" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />*/}
             <img src={avatarUrl('Dr. Ngozi Adeyemi')} alt="Dr. Ngozi Adeyemi" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
           </div>
           <div>
-            <div className="tutor-name">Dr. Ngozi Adeyemi</div>
+            <div className="tutor-name">Boy. Chinedu Iroha</div>
             <div className="tutor-subject">Mathematics · Univ. of Lagos PhD</div>
           </div>
           <div className="tutor-rating">

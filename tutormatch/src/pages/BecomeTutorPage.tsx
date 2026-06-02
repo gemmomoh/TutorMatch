@@ -64,6 +64,10 @@ export default function BecomeTutorPage() {
   const [credError, setCredError] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // ── Certificate images (under bio) ───────────────────────────
+  const [certImages, setCertImages] = useState<File[]>([])
+  const certInputRef = useRef<HTMLInputElement>(null)
+
   // ── Pre-fill ─────────────────────────────────────────────────
   useEffect(() => {
     if (!isEdit || !user) return
@@ -129,6 +133,16 @@ export default function BecomeTutorPage() {
 
     setLoading(true)
     try {
+      // Upload any certificate images first
+      for (const file of certImages) {
+        const url = await uploadDocument(file)
+        await addCredential(user!.uid, url, file.name.replace(/\.[^.]+$/, ''), 'certificate')
+      }
+      if (certImages.length > 0) {
+        setCertImages([])
+        if (certInputRef.current) certInputRef.current.value = ''
+      }
+
       if (isEdit) {
         await updateTutorProfile(user!.uid, {
           headline,
@@ -263,6 +277,96 @@ export default function BecomeTutorPage() {
               required
             />
             <span className="become-hint">{bio.length}/1200</span>
+          </div>
+
+          {/* Certificate images */}
+          <div className="become-field">
+            <label>Certificates</label>
+            <p className="become-hint" style={{ marginBottom: 8 }}>
+              Upload images of your certificates, qualifications, or credentials (images, docs, etc.)
+            </p>
+            <div
+              style={{
+                border: '2px dashed var(--color-border, #e5e7eb)',
+                borderRadius: 10,
+                padding: '16px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 8,
+                cursor: 'pointer',
+                background: 'var(--color-surface, #f9fafb)',
+              }}
+              onClick={() => certInputRef.current?.click()}
+            >
+              <span style={{ fontSize: 28 }}>🖼️</span>
+              <span style={{ fontSize: 13, color: '#6b7280' }}>
+                {certImages.length > 0
+                  ? `${certImages.length} image${certImages.length > 1 ? 's' : ''} selected`
+                  : 'Click to add certificate images'}
+              </span>
+              <input
+                ref={certInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: 'none' }}
+                onChange={e => {
+                  const files = Array.from(e.target.files ?? [])
+                  setCertImages(prev => [...prev, ...files])
+                }}
+              />
+            </div>
+            {certImages.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                {certImages.map((file, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      position: 'relative',
+                      width: 80,
+                      height: 80,
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                      border: '1px solid var(--color-border, #e5e7eb)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <img
+                      src={URL.createObjectURL(file)}
+                      alt={file.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation()
+                        setCertImages(prev => prev.filter((_, idx) => idx !== i))
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        right: 2,
+                        background: 'rgba(0,0,0,0.55)',
+                        color: '#fff',
+                        border: 'none',
+                        borderRadius: '50%',
+                        width: 20,
+                        height: 20,
+                        cursor: 'pointer',
+                        fontSize: 11,
+                        lineHeight: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Category */}

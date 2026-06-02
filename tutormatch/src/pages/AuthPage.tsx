@@ -1,21 +1,29 @@
-import { useState, type FormEvent } from 'react'
+import { useState, useRef, type FormEvent } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  updateProfile,
 } from 'firebase/auth'
 import { auth, googleProvider } from '../lib/firebase'
 
+const API_BASE = import.meta.env.VITE_API_URL || '/api'
+
 type Mode = 'login' | 'signup'
+type SignupStep = 'credentials' | 'profile'
 
 export default function AuthPage({ mode: initialMode }: { mode: Mode }) {
   const [mode, setMode] = useState<Mode>(initialMode)
+  const [signupStep, setSignupStep] = useState<SignupStep>('credentials')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
+  const [photo, setPhoto] = useState<File | null>(null)
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const photoInputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
 
   async function handleSubmit(e: FormEvent) {
@@ -23,8 +31,34 @@ export default function AuthPage({ mode: initialMode }: { mode: Mode }) {
     setError('')
     setLoading(true)
     try {
-      if (mode === 'signup') {
+      if (mode === 'signup' && signupStep === 'credentials') {
+        // Step 1: create the account, then advance to profile step
         await createUserWithEmailAndPassword(auth, email, password)
+        setSignupStep('profile')
+        setLoading(false)
+        return
+      }
+
+      if (mode === 'signup' && signupStep === 'profile') {
+        // Step 2: save name + photo
+        const user = auth.currentUser!
+        let photoURL: string | undefined
+        if (photo) {
+          try {
+            const formData = new FormData()
+            formData.append('avatar', photo)
+            const res = await fetch(`${API_BASE}/upload/avatar`, { method: 'POST', body: formData })
+            if (res.ok) {
+              const data = await res.json()
+              photoURL = data.url
+            }
+          } catch {
+            // Photo upload failed — continue without it
+          }
+        }
+        await updateProfile(user, { displayName: name.trim() || null, photoURL: photoURL ?? null })
+        // Reload forces onAuthStateChanged to re-fire so AuthContext syncs the new displayName/photoURL to MongoDB
+        await user.reload()
       } else {
         await signInWithEmailAndPassword(auth, email, password)
       }
@@ -51,7 +85,21 @@ export default function AuthPage({ mode: initialMode }: { mode: Mode }) {
 
   function toggleMode() {
     setMode(mode === 'login' ? 'signup' : 'login')
+    setSignupStep('credentials')
     setError('')
+    setPhoto(null)
+    setPhotoPreview(null)
+  }
+
+  function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null
+    setPhoto(file)
+    if (file) {
+      const url = URL.createObjectURL(file)
+      setPhotoPreview(url)
+    } else {
+      setPhotoPreview(null)
+    }
   }
 
   return (
@@ -93,84 +141,149 @@ export default function AuthPage({ mode: initialMode }: { mode: Mode }) {
           </Link>
 
           <h1 className="auth-title">
-            {mode === 'login' ? 'Welcome back' : 'Create your account'}
+            {mode === 'login'
+              ? 'Welcome back'
+              : signupStep === 'credentials'
+              ? 'Create your account'
+              : 'Set up your profile'}
           </h1>
           <p className="auth-sub">
             {mode === 'login'
               ? 'Sign in to access your sessions and tutors.'
-              : 'Join thousands of students finding the perfect tutor.'}
+              : signupStep === 'credentials'
+              ? 'Join thousands of students finding the perfect tutor.'
+              : 'Add your name and a photo so tutors know who you are.'}
           </p>
 
-          <button
-            className="auth-google-btn"
-            onClick={handleGoogle}
-            disabled={loading}
-            type="button"
-          >
-            <GoogleIcon />
-            Continue with Google
-          </button>
+          {/* Google button only on login or first signup step */}
+          {(mode === 'login' || signupStep === 'credentials') && (
+            <>
+              <button
+                className="auth-google-btn"
+                onClick={handleGoogle}
+                disabled={loading}
+                type="button"
+              >
+                <GoogleIcon />
+                Continue with Google
+              </button>
 
-          <div className="auth-divider">
-            <span>or</span>
-          </div>
+              <div className="auth-divider">
+                <span>or</span>
+              </div>
+            </>
+          )}
 
           <form onSubmit={handleSubmit} className="auth-form">
-            {mode === 'signup' && (
-              <div className="auth-field">
-                <label htmlFor="name">Full name</label>
-                <input
-                  id="name"
-                  type="text"
-                  placeholder="Alex Johnson"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  autoComplete="name"
-                />
-              </div>
+            {/* Step 1 (signup) or login: email + password */}
+            {(mode === 'login' || signupStep === 'credentials') && (
+              <>
+                <div className="auth-field">
+                  <label htmlFor="email">Email</label>
+                  <input
+                    id="email"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    autoComplete="email"
+                  />
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="password">Password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    placeholder={mode === 'signup' ? 'At least 6 characters' : '••••••••'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={6}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  />
+                </div>
+              </>
             )}
 
-            <div className="auth-field">
-              <label htmlFor="email">Email</label>
-              <input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoComplete="email"
-              />
-            </div>
-
-            <div className="auth-field">
-              <label htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                placeholder={mode === 'signup' ? 'At least 6 characters' : '••••••••'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              />
-            </div>
+            {/* Step 2 (signup only): name + photo */}
+            {mode === 'signup' && signupStep === 'profile' && (
+              <>
+                <div className="auth-field">
+                  <label htmlFor="name">Full name</label>
+                  <input
+                    id="name"
+                    type="text"
+                    placeholder="Alex Johnson"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                  />
+                </div>
+                <div className="auth-field">
+                  <label>Profile photo <span className="auth-optional">(optional)</span></label>
+                  <div className="auth-photo-row">
+                    <button
+                      type="button"
+                      className="auth-photo-pick-btn"
+                      onClick={() => photoInputRef.current?.click()}
+                    >
+                      {photoPreview ? (
+                        <img src={photoPreview} alt="preview" className="auth-photo-preview" />
+                      ) : (
+                        <div className="auth-photo-placeholder">
+                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+                        </div>
+                      )}
+                    </button>
+                    <span className="auth-photo-hint">
+                      {photo ? photo.name : 'Click to upload a photo'}
+                    </span>
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={handlePhotoChange}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
 
             {error && <p className="auth-error">{error}</p>}
 
             <button className="btn-primary auth-submit" type="submit" disabled={loading}>
-              {loading ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+              {loading
+                ? 'Please wait…'
+                : mode === 'login'
+                ? 'Sign in'
+                : signupStep === 'credentials'
+                ? 'Continue'
+                : 'Finish setup'}
             </button>
+
+            {mode === 'signup' && signupStep === 'profile' && (
+              <button
+                type="button"
+                className="auth-skip-btn"
+                onClick={() => navigate('/dashboard')}
+                disabled={loading}
+              >
+                Skip for now
+              </button>
+            )}
           </form>
 
-          <p className="auth-switch">
-            {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
-            <button className="auth-switch-btn" onClick={toggleMode} type="button">
-              {mode === 'login' ? 'Sign up' : 'Sign in'}
-            </button>
-          </p>
+          {signupStep === 'credentials' && (
+            <p className="auth-switch">
+              {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
+              <button className="auth-switch-btn" onClick={toggleMode} type="button">
+                {mode === 'login' ? 'Sign up' : 'Sign in'}
+              </button>
+            </p>
+          )}
         </div>
       </div>
     </div>

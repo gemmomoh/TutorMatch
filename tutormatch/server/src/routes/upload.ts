@@ -76,4 +76,25 @@ router.post('/document', documentUpload.single('document'), async (req: Request,
   Readable.from(req.file.buffer).pipe(stream);
 });
 
+// POST /api/upload/avatar
+router.post('/avatar', upload.single('avatar'), async (req: Request, res: Response) => {
+  if (!req.file) {
+    res.status(400).json({ error: 'No image provided' });
+    return;
+  }
+
+  const stream = cloudinary.uploader.upload_stream(
+    { folder: 'avatars', resource_type: 'image' },
+    (error, result) => {
+      if (error || !result) {
+        res.status(500).json({ error: 'Upload to Cloudinary failed' });
+        return;
+      }
+      res.json({ url: result.secure_url });
+    }
+  );
+
+  Readable.from(req.file.buffer).pipe(stream);
+});
+
 export default router;

@@ -70,7 +70,7 @@ router.get('/user-info', async (req: Request, res: Response) => {
   const { uid } = req.query as { uid: string };
   if (!uid) { res.status(400).json({ error: 'Missing uid' }); return; }
 
-  const user = await User.findOne({ firebaseUid: uid }).select('firebaseUid displayName photoURL');
+  const user = await User.findOne({ firebaseUid: uid }).select('firebaseUid displayName photoURL role');
   if (!user) { res.status(404).json({ error: 'User not found' }); return; }
 
   res.json({ user });

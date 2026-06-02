@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import {
   getConversations,
@@ -37,6 +37,7 @@ export default function MessagesPage() {
   const [thread, setThread] = useState<Message[]>([])
   const [partnerName, setPartnerName] = useState('')
   const [partnerPhoto, setPartnerPhoto] = useState<string | null>(null)
+  const [partnerRole, setPartnerRole] = useState<string | null>(null)
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [loadingThread, setLoadingThread] = useState(false)
@@ -75,11 +76,13 @@ export default function MessagesPage() {
     if (existing) {
       setPartnerName(existing.partnerInfo?.displayName ?? 'Tutor')
       setPartnerPhoto(existing.partnerInfo?.photoURL ?? null)
+      setPartnerRole(existing.partnerInfo?.role ?? null)
     } else {
       getMessageUserInfo(withUid)
         .then(info => {
           setPartnerName(info.displayName ?? 'Tutor')
           setPartnerPhoto(info.photoURL ?? null)
+          setPartnerRole(info.role ?? null)
         })
         .catch(() => setPartnerName('Tutor'))
     }
@@ -112,6 +115,7 @@ export default function MessagesPage() {
     if (conv?.partnerInfo) {
       setPartnerName(conv.partnerInfo.displayName ?? 'Tutor')
       setPartnerPhoto(conv.partnerInfo.photoURL ?? null)
+      setPartnerRole(conv.partnerInfo.role ?? null)
     }
   }, [selectedUid, user])
 
@@ -146,6 +150,7 @@ export default function MessagesPage() {
     setSelectedUid(conv._id)
     setPartnerName(conv.partnerInfo?.displayName ?? 'Tutor')
     setPartnerPhoto(conv.partnerInfo?.photoURL ?? null)
+    setPartnerRole(conv.partnerInfo?.role ?? null)
     navigate(`/messages?with=${conv._id}`, { replace: true })
     setConversations(prev =>
       prev.map(c => c._id === conv._id ? { ...c, unreadCount: 0 } : c)
@@ -355,14 +360,29 @@ export default function MessagesPage() {
         ) : (
           <>
             <div className="messages-thread-header">
-              {partnerPhoto ? (
-                <img src={partnerPhoto} alt={partnerName} className="messages-thread-avatar" referrerPolicy="no-referrer" />
+              {partnerRole === 'tutor' ? (
+                <Link to={`/tutor/${selectedUid}`} className="messages-thread-header-link">
+                  {partnerPhoto ? (
+                    <img src={partnerPhoto} alt={partnerName} className="messages-thread-avatar" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="messages-thread-avatar messages-thread-avatar--initial" style={{ background: BRAND }}>
+                      {partnerName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="messages-thread-name">{partnerName}</span>
+                </Link>
               ) : (
-                <div className="messages-thread-avatar messages-thread-avatar--initial" style={{ background: BRAND }}>
-                  {partnerName.charAt(0).toUpperCase()}
-                </div>
+                <>
+                  {partnerPhoto ? (
+                    <img src={partnerPhoto} alt={partnerName} className="messages-thread-avatar" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="messages-thread-avatar messages-thread-avatar--initial" style={{ background: BRAND }}>
+                      {partnerName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="messages-thread-name">{partnerName}</span>
+                </>
               )}
-              <span className="messages-thread-name">{partnerName}</span>
             </div>
 
             <div className="messages-thread-body">

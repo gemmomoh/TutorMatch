@@ -601,7 +601,7 @@ export interface Conversation {
   _id: string; // partnerUid
   lastMessage: Message;
   unreadCount: number;
-  partnerInfo: { firebaseUid: string; displayName: string | null; photoURL: string | null } | null;
+  partnerInfo: { firebaseUid: string; displayName: string | null; photoURL: string | null; role?: string } | null;
 }
 
 export async function getConversations(uid: string): Promise<Conversation[]> {
@@ -709,7 +709,7 @@ export async function markThreadRead(uid: string, otherUid: string): Promise<voi
   });
 }
 
-export async function getMessageUserInfo(uid: string): Promise<{ firebaseUid: string; displayName: string | null; photoURL: string | null }> {
+export async function getMessageUserInfo(uid: string): Promise<{ firebaseUid: string; displayName: string | null; photoURL: string | null; role?: string }> {
   const res = await fetch(`${API_BASE}/messages/user-info?uid=${encodeURIComponent(uid)}`);
   if (!res.ok) throw new Error('User not found');
   const data = await res.json();

@@ -1,44 +1,46 @@
 from docx import Document
-from docx.shared import Pt, RGBColor, Inches, Cm
+from docx.shared import Pt, RGBColor, Inches, Cm, Emu
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
-import copy
 
 doc = Document()
 
-# ── Page margins ────────────────────────────────────────────────────────────
+# ── Page margins ─────────────────────────────────────────────────────────────
 section = doc.sections[0]
 section.top_margin    = Cm(2.5)
 section.bottom_margin = Cm(2.5)
 section.left_margin   = Cm(3.0)
 section.right_margin  = Cm(3.0)
 
-# ── Colour palette ───────────────────────────────────────────────────────────
-NAVY       = RGBColor(0x1A, 0x2E, 0x4A)   # deep navy  – headings
-TEAL       = RGBColor(0x00, 0x8B, 0x8B)   # dark cyan  – accents / sub-heads
-LIGHT_GREY = RGBColor(0xF4, 0xF6, 0xF9)   # box background
-TEXT_DARK  = RGBColor(0x1C, 0x1C, 0x2E)   # body text
-MID_GREY   = RGBColor(0x55, 0x5F, 0x6E)   # meta/caption
+# ── Colour palette ────────────────────────────────────────────────────────────
+NAVY      = RGBColor(0x1A, 0x2E, 0x4A)
+TEAL      = RGBColor(0x00, 0x8B, 0x8B)
+TEXT_DARK = RGBColor(0x1C, 0x1C, 0x2E)
+MID_GREY  = RGBColor(0x55, 0x5F, 0x6E)
+GREEN     = RGBColor(0x1E, 0x7E, 0x4A)
+CODE_FG   = RGBColor(0x1A, 0x1A, 0x2E)
 
-# ── Helper: add a solid horizontal rule ─────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
+#  HELPERS
+# ─────────────────────────────────────────────────────────────────────────────
+
 def add_rule(doc, color_hex="1A2E4A", thickness=12):
     p = doc.add_paragraph()
     pPr = p._p.get_or_add_pPr()
     pBdr = OxmlElement("w:pBdr")
-    bottom = OxmlElement("w:bottom")
-    bottom.set(qn("w:val"), "single")
-    bottom.set(qn("w:sz"), str(thickness))
-    bottom.set(qn("w:space"), "1")
-    bottom.set(qn("w:color"), color_hex)
-    pBdr.append(bottom)
+    bot = OxmlElement("w:bottom")
+    bot.set(qn("w:val"), "single")
+    bot.set(qn("w:sz"), str(thickness))
+    bot.set(qn("w:space"), "1")
+    bot.set(qn("w:color"), color_hex)
+    pBdr.append(bot)
     pPr.append(pBdr)
-    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.space_after  = Pt(0)
     p.paragraph_format.space_before = Pt(0)
     return p
 
-# ── Helper: styled paragraph ─────────────────────────────────────────────────
+
 def add_para(doc, text, size=11, bold=False, italic=False,
              color=TEXT_DARK, align=WD_ALIGN_PARAGRAPH.JUSTIFY,
              space_before=4, space_after=6):
@@ -47,441 +49,900 @@ def add_para(doc, text, size=11, bold=False, italic=False,
     p.paragraph_format.space_before = Pt(space_before)
     p.paragraph_format.space_after  = Pt(space_after)
     run = p.add_run(text)
-    run.font.size   = Pt(size)
-    run.font.bold   = bold
-    run.font.italic = italic
+    run.font.size      = Pt(size)
+    run.font.bold      = bold
+    run.font.italic    = italic
     run.font.color.rgb = color
-    run.font.name   = "Calibri"
+    run.font.name      = "Calibri"
     return p
 
-# ── Helper: section heading ──────────────────────────────────────────────────
+
 def add_heading(doc, text, level=1):
     if level == 1:
         p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(18)
+        p.paragraph_format.space_before = Pt(20)
         p.paragraph_format.space_after  = Pt(4)
         run = p.add_run(text.upper())
-        run.font.size   = Pt(15)
-        run.font.bold   = True
+        run.font.size      = Pt(15)
+        run.font.bold      = True
         run.font.color.rgb = NAVY
-        run.font.name   = "Calibri"
+        run.font.name      = "Calibri"
         add_rule(doc, "008B8B", 8)
     elif level == 2:
         p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(12)
+        p.paragraph_format.space_before = Pt(14)
         p.paragraph_format.space_after  = Pt(3)
         run = p.add_run(text)
-        run.font.size   = Pt(12)
-        run.font.bold   = True
+        run.font.size      = Pt(12)
+        run.font.bold      = True
         run.font.color.rgb = TEAL
-        run.font.name   = "Calibri"
+        run.font.name      = "Calibri"
+    elif level == 3:
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.space_after  = Pt(2)
+        run = p.add_run(text)
+        run.font.size      = Pt(11)
+        run.font.bold      = True
+        run.font.italic    = True
+        run.font.color.rgb = MID_GREY
+        run.font.name      = "Calibri"
     return p
 
-# ── Helper: bullet point ─────────────────────────────────────────────────────
-def add_bullet(doc, text, sub=False):
+
+def add_bullet(doc, text, sub=False, bold_prefix=None):
     p = doc.add_paragraph(style="List Bullet")
-    p.paragraph_format.left_indent   = Cm(1.0 if not sub else 2.0)
-    p.paragraph_format.space_before  = Pt(1)
-    p.paragraph_format.space_after   = Pt(2)
+    p.paragraph_format.left_indent  = Cm(1.2 if not sub else 2.2)
+    p.paragraph_format.space_before = Pt(1)
+    p.paragraph_format.space_after  = Pt(3)
+    if bold_prefix:
+        r1 = p.add_run(bold_prefix + " ")
+        r1.font.bold      = True
+        r1.font.size      = Pt(10.5)
+        r1.font.name      = "Calibri"
+        r1.font.color.rgb = NAVY
     run = p.add_run(text)
-    run.font.size  = Pt(10.5)
-    run.font.name  = "Calibri"
+    run.font.size      = Pt(10.5)
+    run.font.name      = "Calibri"
     run.font.color.rgb = TEXT_DARK
     return p
 
-# ── Helper: highlight box (shaded paragraph) ────────────────────────────────
-def add_callout(doc, label, body):
-    p = doc.add_paragraph()
-    p.paragraph_format.left_indent   = Cm(0.5)
-    p.paragraph_format.right_indent  = Cm(0.5)
+
+def _shade_cell(cell, fill_hex):
+    tc   = cell._tc
+    tcPr = tc.get_or_add_tcPr()
+    shd  = OxmlElement("w:shd")
+    shd.set(qn("w:val"),   "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"),  fill_hex)
+    tcPr.append(shd)
+
+
+def add_callout(doc, label, body, fill="E8F4FD", label_color=None):
+    lc = label_color or NAVY
+    p  = doc.add_paragraph()
+    p.paragraph_format.left_indent   = Cm(0.6)
+    p.paragraph_format.right_indent  = Cm(0.6)
     p.paragraph_format.space_before  = Pt(8)
     p.paragraph_format.space_after   = Pt(8)
     pPr = p._p.get_or_add_pPr()
     shd = OxmlElement("w:shd")
     shd.set(qn("w:val"),   "clear")
     shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"),  "E8F4FD")
+    shd.set(qn("w:fill"),  fill)
     pPr.append(shd)
     r1 = p.add_run(label + "  ")
-    r1.font.bold       = True
-    r1.font.size       = Pt(11)
-    r1.font.color.rgb  = NAVY
-    r1.font.name       = "Calibri"
+    r1.font.bold      = True
+    r1.font.size      = Pt(11)
+    r1.font.color.rgb = lc
+    r1.font.name      = "Calibri"
     r2 = p.add_run(body)
-    r2.font.size       = Pt(10.5)
-    r2.font.color.rgb  = TEXT_DARK
-    r2.font.name       = "Calibri"
+    r2.font.size      = Pt(10.5)
+    r2.font.color.rgb = TEXT_DARK
+    r2.font.name      = "Calibri"
     return p
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  TITLE BLOCK
-# ═══════════════════════════════════════════════════════════════════════════
 
-# Large title
+def add_image_placeholder(doc, label, caption=""):
+    """Dashed-border box the user can replace with a real screenshot."""
+    # outer table = 1 row / 1 cell gives us border control
+    tbl = doc.add_table(rows=1, cols=1)
+    tbl.style = "Table Grid"
+    cell = tbl.rows[0].cells[0]
+
+    # dashed border on all four sides
+    tc   = cell._tc
+    tcPr = tc.get_or_add_tcPr()
+    tcBorders = OxmlElement("w:tcBorders")
+    for side in ("top", "left", "bottom", "right"):
+        el = OxmlElement(f"w:{side}")
+        el.set(qn("w:val"),   "dashed")
+        el.set(qn("w:sz"),    "12")
+        el.set(qn("w:space"), "0")
+        el.set(qn("w:color"), "008B8B")
+        tcBorders.append(el)
+    tcPr.append(tcBorders)
+
+    # light teal fill
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"),   "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"),  "F0FAFA")
+    tcPr.append(shd)
+
+    # fixed cell height ~ 6 cm
+    trPr = tbl.rows[0]._tr.get_or_add_trPr()
+    trH  = OxmlElement("w:trHeight")
+    trH.set(qn("w:val"),  str(int(Cm(5.5) / Emu(1))))
+    trH.set(qn("w:hRule"), "exact")
+    trPr.append(trH)
+
+    # centred placeholder text
+    p = cell.paragraphs[0]
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_before = Pt(60)
+    p.paragraph_format.space_after  = Pt(4)
+
+    r_icon = p.add_run("📷  ")
+    r_icon.font.size = Pt(18)
+
+    r_lbl = p.add_run(label)
+    r_lbl.font.size      = Pt(12)
+    r_lbl.font.bold      = True
+    r_lbl.font.color.rgb = TEAL
+    r_lbl.font.name      = "Calibri"
+
+    p2 = cell.add_paragraph("Click here and insert your screenshot")
+    p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p2.paragraph_format.space_before = Pt(6)
+    r2 = p2.runs[0]
+    r2.font.size      = Pt(9)
+    r2.font.italic    = True
+    r2.font.color.rgb = MID_GREY
+    r2.font.name      = "Calibri"
+
+    # caption below the box
+    p_cap = doc.add_paragraph()
+    p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p_cap.paragraph_format.space_before = Pt(3)
+    p_cap.paragraph_format.space_after  = Pt(14)
+    r_cap = p_cap.add_run(caption)
+    r_cap.font.size      = Pt(9)
+    r_cap.font.italic    = True
+    r_cap.font.color.rgb = MID_GREY
+    r_cap.font.name      = "Calibri"
+    return tbl
+
+
+def add_code_block(doc, code_text, caption=""):
+    """Monospace shaded block for code snippets."""
+    lines = code_text.strip().split("\n")
+    tbl   = doc.add_table(rows=1, cols=1)
+    tbl.style = "Table Grid"
+    cell  = tbl.rows[0].cells[0]
+
+    tc   = cell._tc
+    tcPr = tc.get_or_add_tcPr()
+    shd  = OxmlElement("w:shd")
+    shd.set(qn("w:val"),   "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"),  "1E1E2E")
+    tcPr.append(shd)
+
+    # border
+    tcBorders = OxmlElement("w:tcBorders")
+    for side in ("top", "left", "bottom", "right"):
+        el = OxmlElement(f"w:{side}")
+        el.set(qn("w:val"),   "single")
+        el.set(qn("w:sz"),    "4")
+        el.set(qn("w:space"), "0")
+        el.set(qn("w:color"), "008B8B")
+        tcBorders.append(el)
+    tcPr.append(tcBorders)
+
+    first = True
+    for line in lines:
+        if first:
+            p = cell.paragraphs[0]
+            first = False
+        else:
+            p = cell.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after  = Pt(0)
+        p.paragraph_format.left_indent  = Cm(0.3)
+        run = p.add_run(line if line else " ")
+        run.font.name      = "Courier New"
+        run.font.size      = Pt(8.5)
+        run.font.color.rgb = RGBColor(0xCD, 0xF0, 0xE0)
+
+    if caption:
+        p_cap = doc.add_paragraph()
+        p_cap.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p_cap.paragraph_format.space_before = Pt(3)
+        p_cap.paragraph_format.space_after  = Pt(12)
+        r_cap = p_cap.add_run("▲  " + caption)
+        r_cap.font.size      = Pt(8.5)
+        r_cap.font.italic    = True
+        r_cap.font.color.rgb = MID_GREY
+        r_cap.font.name      = "Calibri"
+    else:
+        doc.add_paragraph().paragraph_format.space_after = Pt(10)
+
+    return tbl
+
+
+def style_table_header(row, fill="D6EAF8"):
+    for cell in row.cells:
+        _shade_cell(cell, fill)
+        for run in cell.paragraphs[0].runs:
+            run.font.bold      = True
+            run.font.color.rgb = NAVY
+            run.font.name      = "Calibri"
+            run.font.size      = Pt(10.5)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  TITLE BLOCK
+# ═════════════════════════════════════════════════════════════════════════════
 p_title = doc.add_paragraph()
 p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
 p_title.paragraph_format.space_before = Pt(0)
 p_title.paragraph_format.space_after  = Pt(6)
 r = p_title.add_run("TutorMatch")
-r.font.size   = Pt(36)
-r.font.bold   = True
+r.font.size      = Pt(40)
+r.font.bold      = True
 r.font.color.rgb = NAVY
-r.font.name   = "Calibri"
+r.font.name      = "Calibri"
 
-# Tagline
 p_tag = doc.add_paragraph()
 p_tag.alignment = WD_ALIGN_PARAGRAPH.CENTER
 p_tag.paragraph_format.space_before = Pt(0)
 p_tag.paragraph_format.space_after  = Pt(4)
 r2 = p_tag.add_run("Bridging the Gap Between Students and Expert Tutors")
-r2.font.size   = Pt(14)
-r2.font.italic = True
+r2.font.size      = Pt(14)
+r2.font.italic    = True
 r2.font.color.rgb = TEAL
-r2.font.name   = "Calibri"
+r2.font.name      = "Calibri"
 
-add_rule(doc, "1A2E4A", 18)
+add_rule(doc, "1A2E4A", 20)
 
-# Meta line
 p_meta = doc.add_paragraph()
 p_meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-p_meta.paragraph_format.space_before = Pt(4)
-p_meta.paragraph_format.space_after  = Pt(16)
-r3 = p_meta.add_run("Full-Stack Web Application  |  Marketplace Platform  |  June 2026")
-r3.font.size   = Pt(9.5)
+p_meta.paragraph_format.space_before = Pt(5)
+p_meta.paragraph_format.space_after  = Pt(6)
+r3 = p_meta.add_run(
+    "Full-Stack Web Application  ·  Two-Sided Marketplace  ·  React 19 + Express 5 + MongoDB  ·  June 2026"
+)
+r3.font.size      = Pt(9.5)
 r3.font.color.rgb = MID_GREY
-r3.font.name   = "Calibri"
+r3.font.name      = "Calibri"
 
-# ═══════════════════════════════════════════════════════════════════════════
+add_rule(doc, "008B8B", 6)
+doc.add_paragraph().paragraph_format.space_after = Pt(6)
+
+# ── Hero screenshot ───────────────────────────────────────────────────────────
+add_image_placeholder(doc,
+    "Homepage / Hero Banner",
+    "Figure 1 — TutorMatch homepage showing the hero banner, featured tutors carousel, and subject category grid.")
+
+# ═════════════════════════════════════════════════════════════════════════════
 #  EXECUTIVE SUMMARY
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "Executive Summary")
 add_para(doc,
-    "TutorMatch is a modern, full-stack two-sided marketplace that seamlessly connects "
-    "students seeking academic support with qualified tutors offering personalised instruction. "
-    "Built with a React 19 front end and an Express 5 / Node.js back end, the platform handles "
-    "the entire tutoring lifecycle — from tutor onboarding and lesson creation through secure "
-    "booking, in-app payments, real-time messaging, and post-session reviews — in a single "
-    "cohesive product experience."
+    "TutorMatch is a production-ready, full-stack two-sided marketplace that connects students "
+    "seeking academic support with qualified, verified tutors. The platform handles the entire "
+    "tutoring lifecycle in a single cohesive product: tutor onboarding and credential verification, "
+    "lesson creation and discovery, secure booking with in-app wallet payments, real-time messaging "
+    "with custom lesson offers, and post-session review collection."
 )
 add_para(doc,
-    "Designed with scalability and trust at its core, TutorMatch incorporates a structured "
-    "tutor-verification workflow, a pre-paid wallet payment model that eliminates per-transaction "
-    "card processing overhead, and a comprehensive analytics layer that gives both parties clear "
-    "visibility into their activity. The result is a polished, production-ready platform that "
-    "rivals commercial offerings in the online-tutoring space."
+    "Built on React 19 and Express 5, backed by MongoDB Atlas and Firebase, and deployed across "
+    "Firebase Hosting and Railway, TutorMatch is architected for scale from day one. Its hybrid "
+    "identity/data split, pre-paid wallet settlement model, and business-logic-at-the-model-layer "
+    "philosophy set it apart from typical CRUD-style educational platforms."
+)
+add_para(doc,
+    "The result is a polished platform that rivals commercial offerings — covering eight subject "
+    "domains, supporting dual-role user accounts, providing an admin verification pipeline, and "
+    "delivering a smooth experience whether a user is a first-time student or a practising "
+    "professional tutor building their client base."
 )
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 #  THE PROBLEM
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "The Problem TutorMatch Solves")
 add_para(doc,
-    "Finding a reliable tutor has historically been a fragmented, high-friction experience. "
-    "Students rely on word-of-mouth referrals or generic classifieds, have no way to verify "
-    "credentials, and must negotiate prices, schedules, and payment terms over email or text. "
-    "Tutors, in turn, spend valuable time on administrative tasks rather than teaching."
+    "The global private tutoring market is large and growing, yet the experience of finding a "
+    "reliable tutor remains surprisingly fragmented. Students rely on word-of-mouth referrals, "
+    "generic classified boards, or social-media posts — none of which offer credential verification, "
+    "transparent pricing, or any mechanism for dispute resolution. Tutors, meanwhile, spend "
+    "disproportionate time on administration: chasing payments, manually scheduling sessions, "
+    "and managing enquiries across multiple channels."
 )
 add_para(doc,
-    "TutorMatch addresses each of these pain points with purpose-built features:"
+    "These pain points create a trust deficit on both sides of the market. Students cannot be "
+    "sure a tutor is qualified; tutors cannot be sure a student will show up or pay. TutorMatch "
+    "was designed to eliminate that deficit through platform-level guarantees:"
 )
-add_bullet(doc, "Verified tutor profiles with credential upload and admin approval eliminate unqualified listings.")
-add_bullet(doc, "Structured lesson pages with clear pricing, format, and duration reduce pre-booking negotiation.")
-add_bullet(doc, "An integrated wallet and instant booking flow remove back-and-forth payment coordination.")
-add_bullet(doc, "In-app messaging with custom offer support enables dynamic, context-aware communication.")
+add_bullet(doc, "Credential uploads and admin approval give every verified tutor badge genuine meaning.",  bold_prefix="Trust:")
+add_bullet(doc, "Pre-paid wallets ensure tutors are always paid before a session begins.",                  bold_prefix="Payment:")
+add_bullet(doc, "Structured lesson pages with fixed pricing remove price-negotiation friction.",            bold_prefix="Clarity:")
+add_bullet(doc, "In-app messaging keeps all communication auditable and within the platform.",              bold_prefix="Communication:")
+add_bullet(doc, "Star ratings and written reviews build reputational signals over time.",                   bold_prefix="Reputation:")
+add_para(doc,
+    "Together these features transform what was a high-friction, low-trust interaction into a "
+    "smooth, accountable marketplace experience."
+)
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 #  PLATFORM OVERVIEW
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "Platform Overview")
 
-add_heading(doc, "For Students", level=2)
+add_heading(doc, "Student Experience", level=2)
 add_para(doc,
-    "Students create an account, fund an in-app wallet, and immediately gain access to a rich "
-    "catalogue of tutoring lessons. The discovery experience includes category browsing across "
-    "eight subject areas, a full-text search bar, and paginated results — all designed to surface "
-    "the right tutor quickly."
-)
-add_bullet(doc, "Subjects covered: Mathematics, Sciences, Programming, Languages, Test Preparation, Business, Arts & Music, and History.")
-add_bullet(doc, "Book lessons instantly; wallet balance is deducted automatically at confirmation.")
-add_bullet(doc, "Track all bookings (pending → confirmed → completed) from a personal dashboard.")
-add_bullet(doc, "Message tutors directly, or receive and respond to custom lesson offers.")
-add_bullet(doc, "Leave star-rated reviews after each completed session to build community trust.")
-
-add_heading(doc, "For Tutors", level=2)
-add_para(doc,
-    "Tutors go through a structured onboarding that results in a public profile showcasing their "
-    "expertise, credentials, availability, and student reviews. Once verified, they can publish "
-    "multiple lesson listings, each independently priced and scoped."
-)
-add_bullet(doc, "Rich profile: headline, biography, education, credentials, years of experience, and availability slots.")
-add_bullet(doc, "Credential upload (degrees, certificates, professional documents) processed via secure cloud storage.")
-add_bullet(doc, "Admin verification pipeline: unsubmitted → pending → verified / rejected.")
-add_bullet(doc, "Lesson management: create, edit, toggle draft/active, and track booking demand per lesson.")
-add_bullet(doc, "Earnings deposited to an in-app wallet; withdraw on demand with full transaction history.")
-add_bullet(doc, "Custom-offer messaging lets tutors tailor session terms for individual students.")
-
-add_heading(doc, "For the Platform", level=2)
-add_para(doc,
-    "An administrative panel provides oversight of tutor verification requests, ensuring quality "
-    "control without slowing the onboarding pipeline. Aggregated statistics endpoints power "
-    "platform-level dashboards tracking registrations, bookings, revenue, and review volumes."
+    "Students register with a Google account or email, fund their in-app wallet, and immediately "
+    "gain access to a rich lesson catalogue. The discovery journey is designed to be frictionless: "
+    "a category grid on the homepage lets users drill into one of eight subject domains, while a "
+    "full-text search bar on the lessons page returns results filtered by title, subject, and tags."
 )
 
-# ═══════════════════════════════════════════════════════════════════════════
+add_image_placeholder(doc,
+    "Student Dashboard",
+    "Figure 2 — Student dashboard showing active bookings, wallet balance, and recommended lessons.")
+
+add_para(doc,
+    "Once a student finds a lesson they like, the lesson detail page shows the tutor's public "
+    "profile — headline, bio, rating, total sessions, and all published reviews — alongside "
+    "lesson-specific details such as format (online or in-person), duration, and price. Booking "
+    "takes a single click; the wallet deduction is instant and atomic."
+)
+add_bullet(doc, "Eight subject categories: Mathematics, Sciences, Programming, Languages, Test Preparation, Business, Arts & Music, History.")
+add_bullet(doc, "Full-text search across title, subject, and tags.")
+add_bullet(doc, "Booking status lifecycle: pending → confirmed → completed / cancelled.")
+add_bullet(doc, "Wallet management: fund, withdraw, and view itemised transaction history.")
+add_bullet(doc, "Post-session review submission with 1–5 star rating and written comment.")
+add_bullet(doc, "Direct messaging with tutors, including receipt and response to custom offers.")
+
+add_heading(doc, "Tutor Experience", level=2)
+add_para(doc,
+    "Tutors begin with a guided profile-setup flow that collects everything a prospective student "
+    "needs to make an informed booking decision: a professional headline, a detailed biography, "
+    "education history, credentials, years of experience, hourly rate, and weekly availability "
+    "slots. Credential documents are uploaded directly to Cloudinary's CDN and linked to the "
+    "tutor record for admin review."
+)
+
+add_image_placeholder(doc,
+    "Tutor Profile Page",
+    "Figure 3 — Public tutor profile showing bio, credentials, lesson listings, and student reviews.")
+
+add_para(doc,
+    "Once an admin approves the credential submission, the tutor earns a verified badge visible "
+    "on both their profile and every lesson card. From the tutor dashboard, they manage their "
+    "lesson portfolio, track incoming bookings, monitor earnings, and communicate with students — "
+    "all in one place."
+)
+add_bullet(doc, "Structured onboarding: headline, bio, education, credentials, availability slots.")
+add_bullet(doc, "Credential upload with admin approval pipeline: unsubmitted → pending → verified / rejected.")
+add_bullet(doc, "Lesson management: create, edit, toggle draft / active, track per-lesson booking counts.")
+add_bullet(doc, "Custom-offer messaging: propose bespoke sessions with tailored pricing and scheduling.")
+add_bullet(doc, "Earnings wallet with on-demand withdrawal and full transaction ledger.")
+
+add_heading(doc, "Administrative Layer", level=2)
+add_para(doc,
+    "Platform administrators access a dedicated verification panel that lists all tutor credential "
+    "submissions awaiting review. Each entry links to the uploaded documents on Cloudinary, displays "
+    "the tutor's profile details, and offers one-click approve or reject actions. This light-touch "
+    "workflow keeps quality control robust without requiring a large ops team."
+)
+add_para(doc,
+    "Aggregated statistics endpoints feed a platform-level dashboard that tracks new registrations, "
+    "total bookings, completed sessions, total revenue, and review volumes — providing the visibility "
+    "needed to measure marketplace health at a glance."
+)
+
+add_image_placeholder(doc,
+    "Admin Verification Panel",
+    "Figure 4 — Admin panel listing pending tutor credential submissions with approve / reject actions.")
+
+# ═════════════════════════════════════════════════════════════════════════════
 #  FEATURE HIGHLIGHTS
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "Feature Highlights")
 
 add_callout(doc, "Dual-Role User Accounts:",
-    "A single account can operate as both student and tutor simultaneously. "
-    "An activeRole flag toggles the UI context, so users never need a second login.")
+    "A single account operates as both student and tutor simultaneously. "
+    "An activeRole flag in the User document toggles the entire UI context — "
+    "navigation, dashboard, and available actions — without requiring a second login or account.")
 
 add_callout(doc, "Pre-Paid Wallet & Instant Settlement:",
-    "Students fund wallets in advance; booking creation atomically deducts the fee and "
-    "credits the tutor — no card-processing latency, no chargebacks.")
+    "Students fund their wallet upfront. At booking confirmation, the platform atomically "
+    "deducts the lesson fee from the student, credits the tutor, and creates auditable "
+    "Transaction records for both parties — no card-processing latency, no chargebacks, "
+    "no reconciliation drift.")
 
 add_callout(doc, "Custom Lesson Offers:",
-    "Tutors or students can propose bespoke sessions inside the messaging thread. "
-    "Offers carry embedded pricing and scheduling details and follow a "
-    "pending → accepted / declined lifecycle.")
+    "Either party can propose a bespoke session inside the existing conversation thread. "
+    "The offer message embeds the proposed title, price, duration, and date, and follows "
+    "a pending → accepted / declined / cancelled lifecycle tracked in the Message document.")
 
 add_callout(doc, "Automatic Rating Recalculation:",
-    "Every time a review is saved, a database post-hook recomputes the tutor's aggregate "
-    "rating in real time — no background jobs or manual refreshes required.")
+    "A Mongoose post-save hook on the Review model recomputes the tutor's average rating "
+    "and review count every time a new review is persisted. No background jobs, no cron "
+    "schedules, no eventual-consistency lag.")
 
-add_callout(doc, "Credential Verification Workflow:",
-    "Uploaded documents are stored on Cloudinary's CDN and linked to the tutor record. "
-    "Admins review and approve or reject via a dedicated panel, maintaining marketplace integrity.")
+add_callout(doc, "Credential Verification Pipeline:",
+    "Uploaded documents are stored on Cloudinary's CDN and referenced in the TutorProfile. "
+    "The verification status progresses through unsubmitted → pending → verified / rejected, "
+    "with each state change immediately reflected on the public profile.")
 
 add_callout(doc, "Paginated Lesson Discovery:",
-    "Category and text filters combine with server-side pagination to deliver snappy "
-    "search results even as the lesson catalogue grows.")
+    "Server-side pagination with configurable page size, combined with category, subject, "
+    "and full-text search filters, ensures lesson-listing pages remain fast even as the "
+    "catalogue grows to thousands of entries.")
 
-# ═══════════════════════════════════════════════════════════════════════════
+add_callout(doc, "Unread Message Counters:",
+    "Every conversation tracks an unread-message count per participant. The navigation bar "
+    "surfaces the total unread count as a live badge, ensuring no student enquiry or tutor "
+    "offer is accidentally ignored.")
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  SCREENSHOTS — KEY PAGES
+# ═════════════════════════════════════════════════════════════════════════════
+add_heading(doc, "Key Screens")
+add_para(doc,
+    "The following placeholders mark where screenshots of the live application should be inserted. "
+    "Capture each page at 1440 × 900 px or higher for best print quality."
+)
+
+add_image_placeholder(doc,
+    "Lesson Discovery / Browse Page",
+    "Figure 5 — Lessons browse page with category filter chips, search bar, and paginated lesson cards.")
+
+add_image_placeholder(doc,
+    "Lesson Detail Page",
+    "Figure 6 — Individual lesson page showing tutor summary, lesson details, pricing, and Book Now button.")
+
+add_image_placeholder(doc,
+    "Messaging & Custom Offer",
+    "Figure 7 — In-app conversation thread with a custom offer card showing proposed price and schedule.")
+
+add_image_placeholder(doc,
+    "Wallet & Transaction History",
+    "Figure 8 — Student wallet view with balance, fund/withdraw controls, and itemised transaction list.")
+
+# ═════════════════════════════════════════════════════════════════════════════
 #  TECHNICAL ARCHITECTURE
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "Technical Architecture")
 
 add_heading(doc, "Front End", level=2)
 add_para(doc,
-    "The client is a React 19 single-page application written in TypeScript and bundled by "
-    "Vite 8. React Router 7 handles client-side navigation with protected-route wrappers that "
-    "guard the student and tutor dashboards. Global authentication state — including the active "
-    "user, database profile, wallet balance, and current role — is managed via a custom "
-    "AuthContext, keeping component trees clean and prop-drilling minimal."
+    "The client is a React 19 single-page application written entirely in TypeScript and bundled "
+    "by Vite 8 with Hot Module Replacement enabled for fast development cycles. React Router 7 "
+    "handles client-side navigation, with higher-order ProtectedRoute components that redirect "
+    "unauthenticated users and enforce role-specific access to the student and tutor dashboards."
 )
 add_para(doc,
-    "All HTTP communication is centralised in a single api.ts abstraction layer, ensuring "
-    "consistent base-URL configuration, error normalisation, and easy mock-ability for tests. "
-    "Hugeicons provides a rich, consistent icon vocabulary throughout the interface."
+    "Authentication state — current Firebase user, synced MongoDB profile, wallet balance, and "
+    "active role — is managed by a custom AuthContext backed by a useRef-guarded hydration pattern "
+    "that prevents flickering on page load. All API calls flow through a centralised api.ts module "
+    "that normalises base URLs, handles error shapes consistently, and makes the HTTP layer trivially "
+    "mockable in tests."
 )
+
+add_heading(doc, "AuthContext — Global State Provider", level=3)
+add_code_block(doc, """\
+// contexts/AuthContext.tsx
+interface AuthContextValue {
+  user: User | null
+  dbUser: DbUser | null
+  walletBalance: number
+  refreshWallet: () => Promise<void>
+  switchRole: (role: 'student' | 'tutor') => Promise<void>
+  loading: boolean
+  signOut: () => Promise<void>
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser]               = useState<User | null>(null)
+  const [dbUser, setDbUser]           = useState<DbUser | null>(null)
+  const [walletBalance, setWallet]    = useState(0)
+  const [loading, setLoading]         = useState(true)
+  const hydrated = useRef(false)
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser)
+      if (firebaseUser) {
+        const mongoUser = await syncUser({ uid: firebaseUser.uid, ... })
+        setDbUser(mongoUser)
+        setWallet(mongoUser.walletBalance ?? 0)
+      } else {
+        setDbUser(null)
+        setWallet(0)
+      }
+      if (!hydrated.current) { hydrated.current = true; setLoading(false) }
+    })
+    return unsub
+  }, [])
+}""",
+"AuthContext — syncs Firebase identity with the MongoDB user record on every auth-state change.")
+
+add_heading(doc, "API Abstraction Layer", level=3)
+add_code_block(doc, """\
+// lib/api.ts
+const API_BASE = import.meta.env.VITE_API_URL || '/api';
+
+export async function syncUser(user: { uid: string; email: string | null;
+  displayName: string | null; photoURL: string | null }): Promise<DbUser> {
+  const res = await fetch(`${API_BASE}/auth/sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(user),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Sync failed: ${res.status}`);
+  }
+  return (await res.json()).user as DbUser;
+}
+
+export async function fundWallet(uid: string, amount: number): Promise<number> {
+  const res = await fetch(`${API_BASE}/wallet/fund`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid, amount }),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed');
+  return (await res.json()).balance as number;
+}""",
+"api.ts — centralised HTTP layer with consistent error normalisation across all endpoints.")
 
 add_heading(doc, "Back End", level=2)
 add_para(doc,
-    "The server is an Express 5 REST API built in TypeScript, organised into nine feature "
+    "The server is an Express 5 REST API written in TypeScript, organised into nine focused route "
     "modules: auth, tutor profiles, lessons, wallet, bookings, reviews, messages, media upload, "
-    "and platform statistics. Firebase Admin SDK validates every incoming JWT, delegating "
-    "identity management to Firebase Auth while keeping application data in MongoDB."
+    "and platform statistics. Firebase Admin SDK validates every incoming JWT on protected routes, "
+    "delegating identity management to Firebase while keeping all application data in MongoDB."
 )
 add_para(doc,
-    "Mongoose 9 ODM models enforce schema contracts and carry the business logic closest to the "
-    "data — the Review post-save hook that triggers tutor-rating recalculation is a prime example. "
-    "Strategic database indexes on firebaseUid, tutorProfileId, studentId, and conversation "
-    "participants keep query performance predictable at scale. MongoDB aggregation pipelines "
-    "power the conversation-grouping and statistics endpoints."
+    "Mongoose 9 ODM models carry business logic as close to the data as possible. Schema-level "
+    "validators enforce field constraints; post-save hooks trigger downstream recalculations; "
+    "strategic compound indexes on firebaseUid, tutorProfileId, and studentId keep query "
+    "performance predictable under load."
 )
 
-add_heading(doc, "Infrastructure & Integrations", level=2)
-add_bullet(doc, "Firebase Auth — Google OAuth and email/password sign-in; JWT-based session management.")
-add_bullet(doc, "Firebase Hosting — CDN-backed static hosting with automatic HTTPS for the React build.")
-add_bullet(doc, "MongoDB Atlas — Managed cloud database with replica-set redundancy.")
-add_bullet(doc, "Cloudinary — Media CDN for tutor profile images and credential documents.")
-add_bullet(doc, "Railway — Cloud platform for the Express API server in production.")
+add_heading(doc, "Lesson Discovery — Express Route", level=3)
+add_code_block(doc, """\
+// routes/lessons.ts
+router.get('/', async (req: Request, res: Response) => {
+  const { category, subject, search, page = '1', limit = '20' } = req.query;
 
-add_heading(doc, "Data Model Summary", level=2)
+  const filter: Record<string, unknown> = { status: 'active' };
+  if (category) filter.category = category;
+  if (subject)  filter.subject  = subject;
+  if (search) {
+    filter.$or = [
+      { title:   { $regex: search, $options: 'i' } },
+      { tags:    { $regex: search, $options: 'i' } },
+      { subject: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  const pageNum  = Math.max(1, parseInt(page as string, 10));
+  const limitNum = Math.min(50, Math.max(1, parseInt(limit as string, 10)));
+
+  const [lessons, total] = await Promise.all([
+    Lesson.find(filter)
+      .sort({ totalBookings: -1, createdAt: -1 })
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum)
+      .populate({ path: 'tutorId', select: 'headline rating totalReviews profilePhoto userId',
+                  populate: { path: 'userId', select: 'displayName' } }),
+    Lesson.countDocuments(filter),
+  ]);
+
+  res.json({ lessons, total, page: pageNum, pages: Math.ceil(total / limitNum) });
+});""",
+"GET /api/lessons — category + text filters, popularity sort, and server-side pagination with tutor populate.")
+
+add_heading(doc, "Payment Integrity & Trust Mechanisms", level=2)
 add_para(doc,
-    "Seven Mongoose schemas underpin the platform, linked by ObjectId references:"
+    "TutorMatch's financial layer is built around the pre-paid wallet pattern. When a student "
+    "confirms a booking, the API route executes an atomic sequence within a single request: "
+    "it validates the student's balance, deducts the lesson fee, credits the tutor, persists "
+    "a Booking document, increments the lesson's booking counter, and creates two Transaction "
+    "records (one payment, one earning) — all in a single awaited Promise.all. Every Transaction "
+    "captures the balance before and after the operation, creating a double-entry-style ledger "
+    "without a dedicated accounting service."
+)
+
+add_heading(doc, "Atomic Booking & Wallet Settlement", level=3)
+add_code_block(doc, """\
+// routes/bookings.ts — POST /api/bookings
+// 1. Validate balance
+const studentBalance = student.walletBalance ?? 0;
+if (studentBalance < lesson.price) {
+  res.status(402).json({
+    error: `Insufficient balance. Need ₦${lesson.price} but have ₦${studentBalance}.`,
+    required: lesson.price, balance: studentBalance,
+  });
+  return;
+}
+
+// 2. Atomically deduct / credit wallets
+const studentBalanceBefore = studentBalance;
+const tutorBalanceBefore   = tutor.walletBalance ?? 0;
+student.walletBalance = studentBalance - lesson.price;
+tutor.walletBalance   = tutorBalanceBefore + lesson.price;
+await Promise.all([student.save(), tutor.save()]);
+
+// 3. Create booking + transaction records in parallel
+const booking = await Booking.create({ studentId: student._id, lessonId: lesson._id,
+  totalPrice: lesson.price, status: 'confirmed', ... });
+
+await Promise.all([
+  Lesson.findByIdAndUpdate(lesson._id, { $inc: { totalBookings: 1 } }),
+  Transaction.create({ userFirebaseUid: uid, type: 'payment',
+    amount: lesson.price, balanceBefore: studentBalanceBefore,
+    balanceAfter: student.walletBalance, relatedBookingId: booking._id }),
+  Transaction.create({ userFirebaseUid: lesson.tutorFirebaseUid, type: 'earning',
+    amount: lesson.price, balanceBefore: tutorBalanceBefore,
+    balanceAfter: tutor.walletBalance, relatedBookingId: booking._id }),
+]);
+res.status(201).json({ booking });""",
+"POST /api/bookings — balance check, atomic wallet swap, and parallel Transaction record creation.")
+
+add_heading(doc, "Review Model & Auto Rating Hook", level=3)
+add_para(doc,
+    "The Review Mongoose schema carries a post-save hook that automatically recomputes the "
+    "tutor's aggregate rating every time a new review is written. This approach keeps the "
+    "rating always current with zero additional infrastructure."
+)
+add_code_block(doc, """\
+// models/Review.ts
+const reviewSchema = new Schema<IReview>(
+  {
+    studentId:      { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    tutorProfileId: { type: Schema.Types.ObjectId, ref: 'TutorProfile', required: true, index: true },
+    bookingId:      { type: Schema.Types.ObjectId, ref: 'Booking', required: true, unique: true },
+    rating:         { type: Number, required: true, min: 1, max: 5 },
+    comment:        { type: String, default: '', maxlength: 1000 },
+    isPublic:       { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+// Post-save: recompute tutor aggregate rating in real time
+reviewSchema.post('save', async function (this: IReview) {
+  const { TutorProfile } = await import('./TutorProfile');
+  const { Review }       = await import('./Review');
+  const reviews = await Review.find({ tutorProfileId: this.tutorProfileId });
+  const avg     = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+  await TutorProfile.findByIdAndUpdate(this.tutorProfileId, {
+    rating:       Math.round(avg * 100) / 100,
+    totalReviews: reviews.length,
+  });
+});
+
+export const Review = model<IReview>('Review', reviewSchema);""",
+"Review model — post-save hook triggers tutor rating recalculation on every new review.")
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  COMMUNICATION SYSTEM
+# ═════════════════════════════════════════════════════════════════════════════
+add_heading(doc, "Communication System")
+add_para(doc,
+    "The in-app messaging system is designed to handle two distinct types of communication within "
+    "a single conversation thread: free-form text messages and structured custom lesson offers. "
+    "This avoids the need for a separate 'offer flow' UI and keeps the entire negotiation "
+    "history in one place."
+)
+add_para(doc,
+    "Custom offer messages embed the proposed lesson title, price, duration, and date as "
+    "structured fields on the Message document. The recipient sees a rich offer card inside "
+    "the chat with Accept, Decline, and Cancel actions — all updating the offer status without "
+    "leaving the conversation. Accepted offers automatically generate a booking."
+)
+add_para(doc,
+    "Conversation summaries are produced via a MongoDB aggregation pipeline that groups messages "
+    "by the participant pair, retrieves the latest message preview, and counts unread messages "
+    "per conversation — all in a single round-trip. The navigation bar reflects the total unread "
+    "count as a live badge."
+)
+
+add_image_placeholder(doc,
+    "Messaging Inbox",
+    "Figure 9 — Messaging inbox listing active conversations with latest message previews and unread badges.")
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  INFRASTRUCTURE & DEPLOYMENT
+# ═════════════════════════════════════════════════════════════════════════════
+add_heading(doc, "Infrastructure & Deployment")
+add_para(doc,
+    "TutorMatch is deployed across a modern, cloud-native stack chosen for developer ergonomics "
+    "and production reliability. Each layer is independently scalable and managed, reducing "
+    "operational overhead while maintaining high availability."
+)
+
+add_heading(doc, "Firebase Auth + Hosting", level=2)
+add_para(doc,
+    "Firebase Authentication handles all identity concerns — Google OAuth flows, email/password "
+    "sign-in, token refresh, and JWT issuance — without any custom identity code on the server. "
+    "The Express backend validates tokens via Firebase Admin SDK on every protected request. "
+    "The React build is deployed to Firebase Hosting, which provides automatic HTTPS, a global "
+    "CDN, and zero-configuration cache invalidation on each deploy."
+)
+
+add_heading(doc, "MongoDB Atlas", level=2)
+add_para(doc,
+    "All application data lives in MongoDB Atlas, a fully managed cloud database with replica-set "
+    "redundancy and automated backups. Mongoose schemas define the data contracts and carry "
+    "validation and hook logic that would otherwise be scattered across route handlers. Strategic "
+    "indexes on frequently queried fields — firebaseUid, tutorProfileId, studentId, and "
+    "conversation participants — keep query plans efficient as the collection grows."
+)
+
+add_heading(doc, "Cloudinary", level=2)
+add_para(doc,
+    "Profile images and credential documents are uploaded to Cloudinary via Multer middleware on "
+    "the Express server. Cloudinary handles format optimisation, CDN delivery, and transformation "
+    "pipelines (e.g. auto-resizing profile photos), keeping MongoDB lean and asset delivery fast "
+    "from edge nodes closest to the user."
+)
+
+add_heading(doc, "Railway", level=2)
+add_para(doc,
+    "The Express API server is deployed to Railway, a container-based cloud platform with "
+    "GitHub-connected deployments and managed environment variables. Railway's automatic "
+    "HTTPS provisioning and zero-downtime deploys make iterating on the back end as frictionless "
+    "as pushing to the main branch."
+)
+
+# ═════════════════════════════════════════════════════════════════════════════
+#  DATA MODEL TABLE
+# ═════════════════════════════════════════════════════════════════════════════
+add_heading(doc, "Data Model Summary")
+add_para(doc,
+    "Seven Mongoose schemas underpin the platform, linked by ObjectId references. "
+    "Each model owns a focused slice of domain logic."
 )
 rows = [
-    ("User",          "Core account, roles, wallet balance, Firebase UID"),
+    ("User",          "Core account, roles (student/tutor), wallet balance, Firebase UID"),
     ("TutorProfile",  "Bio, credentials, availability, verification status, aggregate rating"),
-    ("Lesson",        "Title, subject, price, duration, format, category, status"),
-    ("Booking",       "Student–tutor lesson booking with schedule, price, and status"),
-    ("Review",        "Star rating and comment; triggers rating recalculation on save"),
-    ("Transaction",   "Wallet ledger with before/after balance snapshots (double-entry)"),
-    ("Message",       "Text messages and custom offers with read status and offer lifecycle"),
+    ("Lesson",        "Title, subject, price, duration, format, category, status, booking count"),
+    ("Booking",       "Student–tutor session with schedule, price, and status lifecycle"),
+    ("Review",        "1–5 star rating + comment; post-save hook recalculates tutor rating"),
+    ("Transaction",   "Wallet ledger with before/after balance snapshots (double-entry style)"),
+    ("Message",       "Text messages and custom offers with offer lifecycle and read status"),
 ]
-
 table = doc.add_table(rows=1, cols=2)
 table.style = "Table Grid"
 hdr = table.rows[0].cells
 hdr[0].text = "Model"
 hdr[1].text = "Responsibility"
-for cell in hdr:
-    for run in cell.paragraphs[0].runs:
-        run.font.bold = True
-        run.font.color.rgb = NAVY
-        run.font.name = "Calibri"
-        run.font.size = Pt(10.5)
-    tc = cell._tc
-    tcPr = tc.get_or_add_tcPr()
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:val"),   "clear")
-    shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"),  "D6EAF8")
-    tcPr.append(shd)
-
+style_table_header(table.rows[0])
 for name, desc in rows:
     row = table.add_row().cells
     row[0].text = name
     row[1].text = desc
     for cell in row:
         for run in cell.paragraphs[0].runs:
-            run.font.name = "Calibri"
-            run.font.size = Pt(10)
+            run.font.name      = "Calibri"
+            run.font.size      = Pt(10)
             run.font.color.rgb = TEXT_DARK
+doc.add_paragraph()
 
-doc.add_paragraph()  # spacing after table
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  PAYMENT & TRUST SYSTEMS
-# ═══════════════════════════════════════════════════════════════════════════
-add_heading(doc, "Payment Integrity & Trust Mechanisms")
-add_para(doc,
-    "TutorMatch's financial layer is built around the pre-paid wallet pattern. When a student "
-    "confirms a booking, the system performs an atomic sequence: validate sufficient balance, "
-    "deduct the lesson fee, credit the tutor's wallet, create a Transaction record for each "
-    "party, and confirm the Booking — all within a single request. Every Transaction captures "
-    "the balance before and after the operation, creating an auditable, double-entry-style ledger "
-    "without the complexity of a dedicated accounting service."
-)
-add_para(doc,
-    "When a booking is cancelled, the platform issues matching refund and refund-debit "
-    "transactions to reverse the flow automatically. This deterministic approach eliminates "
-    "reconciliation drift and provides students and tutors with an accurate running balance at "
-    "all times."
-)
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  COMMUNICATION SYSTEM
-# ═══════════════════════════════════════════════════════════════════════════
-add_heading(doc, "Communication System")
-add_para(doc,
-    "The in-app messaging system supports both free-form text and structured custom offers "
-    "within the same conversation thread. Custom offers embed lesson metadata — title, price, "
-    "duration, and proposed date — directly into the message, giving the recipient all the "
-    "context needed to accept or decline without leaving the chat. Unread-message counts are "
-    "tracked per conversation and surfaced in the navigation bar, ensuring no inquiry goes "
-    "unnoticed. MongoDB aggregation pipelines efficiently group messages into conversation "
-    "summaries with latest-message previews."
-)
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  DESIGN PRINCIPLES
-# ═══════════════════════════════════════════════════════════════════════════
-add_heading(doc, "Design & Engineering Principles")
-add_para(doc,
-    "Several deliberate architectural choices distinguish TutorMatch from a typical CRUD application:"
-)
-add_bullet(doc,
-    "Separation of identity and data — Firebase handles authentication complexity "
-    "(OAuth flows, token refresh, MFA readiness) while MongoDB owns application data, "
-    "avoiding Firestore pricing at scale.")
-add_bullet(doc,
-    "Business logic at the model layer — Mongoose hooks and validators enforce invariants "
-    "close to the data, making them harder to bypass from any route.")
-add_bullet(doc,
-    "Minimal surface area — each API route module is focused on a single domain; "
-    "there are no god-routes that span unrelated concerns.")
-add_bullet(doc,
-    "Type safety end-to-end — TypeScript on both client and server catches interface "
-    "mismatches at compile time rather than runtime.")
-add_bullet(doc,
-    "CDN-first media — outsourcing images and documents to Cloudinary keeps MongoDB "
-    "lean and delivers assets from edge nodes closest to the user.")
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  TECH STACK SUMMARY TABLE
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
+#  TECH STACK TABLE
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "Technology Stack at a Glance")
-
 stack_rows = [
-    ("Layer",            "Technology",         "Version / Notes"),
-    ("UI Framework",     "React",              "19.2 + TypeScript"),
+    ("UI Framework",     "React",              "19.2, TypeScript"),
     ("Build Tool",       "Vite",               "8.0, HMR enabled"),
     ("Routing",          "React Router",       "7.15"),
-    ("Server Framework", "Express",            "5.2 + TypeScript"),
+    ("Server Framework", "Express",            "5.2, TypeScript"),
     ("Runtime",          "Node.js",            "LTS"),
-    ("ODM / Database",   "Mongoose + MongoDB", "9.6 / 7.2"),
+    ("ODM / Database",   "Mongoose + MongoDB", "9.6 / Atlas 7.2"),
     ("Authentication",   "Firebase Auth",      "SDK 12.13 (client) + Admin 13.10 (server)"),
     ("Media Storage",    "Cloudinary",         "Image & document CDN"),
-    ("Hosting — FE",     "Firebase Hosting",   "Automatic HTTPS"),
-    ("Hosting — BE",     "Railway",            "Containerised API server"),
+    ("Hosting — FE",     "Firebase Hosting",   "Global CDN, automatic HTTPS"),
+    ("Hosting — BE",     "Railway",            "Containerised API, auto-deploys"),
     ("File Uploads",     "Multer",             "2.1, multipart/form-data"),
-    ("Icons",            "Hugeicons",          "React component library"),
+    ("Icons",            "Hugeicons",          "React component icon library"),
 ]
-
 table2 = doc.add_table(rows=1, cols=3)
 table2.style = "Table Grid"
 hdr2 = table2.rows[0].cells
 for i, h in enumerate(["Layer", "Technology", "Version / Notes"]):
     hdr2[i].text = h
-    for run in hdr2[i].paragraphs[0].runs:
-        run.font.bold = True
-        run.font.color.rgb = NAVY
-        run.font.name = "Calibri"
-        run.font.size = Pt(10.5)
-    tc = hdr2[i]._tc
-    tcPr = tc.get_or_add_tcPr()
-    shd = OxmlElement("w:shd")
-    shd.set(qn("w:val"),   "clear")
-    shd.set(qn("w:color"), "auto")
-    shd.set(qn("w:fill"),  "D6EAF8")
-    tcPr.append(shd)
-
-for _, row_data in enumerate(stack_rows[1:]):
+style_table_header(table2.rows[0])
+for row_data in stack_rows:
     row = table2.add_row().cells
     for i, val in enumerate(row_data):
         row[i].text = val
         for run in row[i].paragraphs[0].runs:
-            run.font.name  = "Calibri"
-            run.font.size  = Pt(10)
+            run.font.name      = "Calibri"
+            run.font.size      = Pt(10)
             run.font.color.rgb = TEXT_DARK
-
 doc.add_paragraph()
 
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
+#  DESIGN & ENGINEERING PRINCIPLES
+# ═════════════════════════════════════════════════════════════════════════════
+add_heading(doc, "Design & Engineering Principles")
+add_para(doc,
+    "Several deliberate architectural choices distinguish TutorMatch from a standard CRUD "
+    "marketplace and position it well for future growth:"
+)
+add_bullet(doc,
+    "Firebase handles OAuth flows, token refresh, and MFA readiness — none of which needed to "
+    "be re-implemented. MongoDB owns all application data, avoiding Firestore per-read pricing "
+    "at scale.",
+    bold_prefix="Identity / data split:")
+add_bullet(doc,
+    "Mongoose hooks and schema validators enforce business invariants at the data layer, making "
+    "them impossible to bypass by adding a new route without also touching the model.",
+    bold_prefix="Logic at the model layer:")
+add_bullet(doc,
+    "TypeScript on both client and server surfaces interface mismatches at compile time — a "
+    "shared understanding of API shapes without a formal contract layer.",
+    bold_prefix="End-to-end type safety:")
+add_bullet(doc,
+    "Each of the nine route modules owns exactly one domain. There are no god-routes that "
+    "intermix booking logic with wallet logic or messaging logic.",
+    bold_prefix="Minimal surface area:")
+add_bullet(doc,
+    "Images and credential documents live on Cloudinary, keeping MongoDB document sizes small "
+    "and asset delivery fast via edge CDN nodes.",
+    bold_prefix="CDN-first media:")
+add_bullet(doc,
+    "Promise.all for independent database writes (wallet save + booking create + transaction "
+    "records) minimises round-trip latency on the critical booking path.",
+    bold_prefix="Parallel async writes:")
+
+# ═════════════════════════════════════════════════════════════════════════════
 #  CONCLUSION
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════════
 add_heading(doc, "Conclusion")
 add_para(doc,
-    "TutorMatch demonstrates what a thoughtfully engineered marketplace looks like when "
-    "product thinking and sound software architecture are applied together. Every feature — "
-    "from the tutor-verification pipeline to the double-entry wallet ledger to the "
-    "offer-in-chat system — was designed to reduce friction for real users while maintaining "
-    "the integrity and trust that a two-sided marketplace depends on."
+    "TutorMatch is more than a portfolio project — it is a fully realised marketplace product. "
+    "Every feature, from the tutor-verification pipeline to the double-entry wallet ledger to "
+    "the offer-in-chat system, was designed around the genuine friction points in the private "
+    "tutoring market. The platform does not simply connect two parties; it provides the trust "
+    "infrastructure, payment guarantees, and communication tools needed to make those connections "
+    "reliable and repeatable."
 )
 add_para(doc,
-    "The platform's hybrid Firebase + MongoDB approach, combined with a fully typed TypeScript "
-    "codebase, positions TutorMatch to scale confidently as its user base grows. With its clean "
-    "separation of concerns, production deployment on modern cloud infrastructure, and attention "
-    "to the nuanced needs of both students and tutors, TutorMatch stands as a compelling "
-    "example of full-stack engineering applied to a meaningful real-world problem."
+    "Architecturally, TutorMatch demonstrates how a small team can deliver a production-grade "
+    "platform by making principled technology choices: a hybrid Firebase + MongoDB identity/data "
+    "split, business logic embedded at the model layer, end-to-end TypeScript, and cloud-native "
+    "deployment on Firebase Hosting, MongoDB Atlas, Railway, and Cloudinary. Each choice reduces "
+    "operational surface area while preserving flexibility for future growth."
+)
+add_para(doc,
+    "As the platform scales, its clean separation of concerns — nine focused API modules, seven "
+    "focused data models, and a centralised front-end API layer — means new features can be added "
+    "without rewriting existing ones. TutorMatch stands as a compelling example of full-stack "
+    "engineering applied with both technical rigour and genuine product empathy."
 )
 
-add_rule(doc, "1A2E4A", 12)
+add_rule(doc, "1A2E4A", 14)
 
-# Footer note
 p_footer = doc.add_paragraph()
 p_footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
 p_footer.paragraph_format.space_before = Pt(10)
-r_f = p_footer.add_run("TutorMatch  ·  Full-Stack Marketplace Platform  ·  2026")
-r_f.font.size   = Pt(9)
-r_f.font.italic = True
+r_f = p_footer.add_run("TutorMatch  ·  Full-Stack Marketplace Platform  ·  React 19 + Express 5 + MongoDB  ·  2026")
+r_f.font.size      = Pt(9)
+r_f.font.italic    = True
 r_f.font.color.rgb = MID_GREY
-r_f.font.name   = "Calibri"
+r_f.font.name      = "Calibri"
 
-# ── Save ─────────────────────────────────────────────────────────────────────
+# ── Save ──────────────────────────────────────────────────────────────────────
 output_path = "/home/user/TutorMatch/TutorMatch_Article.docx"
 doc.save(output_path)
 print(f"Saved: {output_path}")
